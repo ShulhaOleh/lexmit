@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
 
 const workflow = readFileSync(
@@ -45,6 +47,38 @@ test('the writer stages only the paths its config names and never forces a push'
     assert.match(workflow, /git diff --cached --quiet/u)
     assert.doesNotMatch(workflow, /push[^\n]*(--force|\+refs|-f\b)/u)
     assert.match(workflow, /docs: update translation status/u)
+})
+
+// Runs the workflow's own snippet, so a config without a table cannot stage 'undefined'.
+test('the owned paths come from the config after each reset and skip an unset status table', () => {
+    const snippet = /mapfile -t OWNED < <\(node -e '\n([\s\S]*?)\n\s*'\)/u.exec(workflow)?.[1]
+    assert.ok(snippet, 'workflow is missing the owned-path snippet')
+    assert.ok(position('must git reset --hard') < position('mapfile -t OWNED'))
+
+    const owned = (config: Record<string, string>) => {
+        const cwd = mkdtempSync(join(tmpdir(), 'lexmit-owned-'))
+        try {
+            writeFileSync(join(cwd, 'lexmit.config.json'), JSON.stringify(config))
+            return execFileSync(process.execPath, ['-e', snippet], { cwd, encoding: 'utf8' })
+                .split('\n')
+                .filter(Boolean)
+        } finally {
+            rmSync(cwd, { recursive: true, force: true })
+        }
+    }
+    assert.deepEqual(owned({ localeDir: 'locales', contributorsFile: 'credits.json' }), [
+        'credits.json',
+        'locales',
+    ])
+    assert.deepEqual(
+        owned({
+            localeDir: 'locales',
+            contributorsFile: 'credits.json',
+            readme: 'README.md',
+            statusAssetDir: 'assets/status',
+        }),
+        ['README.md', 'credits.json', 'assets/status', 'locales']
+    )
 })
 
 test('the bot installs the exact lexmit version the caller pins in its package.json', () => {

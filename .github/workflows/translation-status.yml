@@ -73,12 +73,6 @@ jobs:
                   git config user.name "github-actions[bot]"
                   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-                  # The files the writer owns, read from the config so nothing else is ever staged.
-                  mapfile -t OWNED < <(node -e '
-                    const c = JSON.parse(require("fs").readFileSync("lexmit.config.json", "utf8"))
-                    for (const path of [c.readme, c.contributorsFile, c.statusAssetDir, c.localeDir]) if (path !== undefined) console.log(path)
-                  ')
-
                   # A rejected push is the one recoverable outcome and is the only thing that
                   # returns non-zero below. Everything else exits the job, because errexit does
                   # not apply inside a function called as an "if" condition and a validation
@@ -92,6 +86,17 @@ jobs:
                     must git reset --hard "origin/$BRANCH"
                     BASE="$(git rev-parse HEAD)"
                     echo "Base revision: $BASE"
+
+                    # The files the writer owns, read from the config so nothing else is ever
+                    # staged. Read after every reset, because the new tip may change the config.
+                    mapfile -t OWNED < <(node -e '
+                      const c = JSON.parse(require("fs").readFileSync("lexmit.config.json", "utf8"))
+                      for (const path of [c.readme, c.contributorsFile, c.statusAssetDir, c.localeDir]) if (path !== undefined) console.log(path)
+                    ')
+                    if [ "${#OWNED[@]}" -lt 2 ]; then
+                      echo "::error::lexmit.config.json did not name the files the writer owns"
+                      exit 1
+                    fi
 
                     # The source commit has to be valid on its own before anything is written.
                     must lexmit verify

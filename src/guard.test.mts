@@ -311,6 +311,9 @@ test('with the status table off the writer owns no README and no status images',
     assert.equal(classifyWriterPath('README.md', layout), undefined)
     assert.equal(classifyWriterPath('assets/i18n/status/de.svg', layout), undefined)
     assert.equal(classifyWriterPath('assets/i18n/status/legend/accepted.svg', layout), undefined)
+    // An unset folder must not turn into the literal path 'undefined'.
+    assert.equal(classifyWriterPath('undefined/de.svg', layout), undefined)
+    assert.equal(classifyWriterPath('undefined/legend/accepted.svg', layout), undefined)
     assert.equal(classifyWriterPath(`${LOCALE_DIR}/de.json`, layout), 'locale')
     assert.equal(classifyWriterPath(FIXTURE_LAYOUT.contributorsFile, layout), 'contributors')
 })

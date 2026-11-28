@@ -65,11 +65,12 @@ function comparePaths(a: string, b: string) {
 
 /** Builds a read-only presentation plan from one shared summary snapshot. */
 export function buildI18nPresentationPlan({
-    i18nDir = lexmitConfig().i18nDir,
-    readmePath = resolve(lexmitConfig().root, requirePresentationLayout().readme),
-    statusAssetDir = resolve(lexmitConfig().root, requirePresentationLayout().statusAssetDir),
-    contributorsPath,
+    // Listed first so the path defaults below come from the same layout.
     layout = requirePresentationLayout(),
+    i18nDir = lexmitConfig().i18nDir,
+    readmePath = resolve(lexmitConfig().root, layout.readme),
+    statusAssetDir = resolve(lexmitConfig().root, layout.statusAssetDir),
+    contributorsPath,
 }: PresentationOptions = {}) {
     const inspection = inspectLocales(i18nDir)
     const summaries = buildStatusSummaries(inspection)
@@ -208,16 +209,17 @@ export function runI18nPresentationLifecycle(
         return 2
     }
 
-    // The bot runs this on every project, so a config without a table is a no-op, not a failure.
-    const { config, ...planOptions } = options
-    if (planOptions.layout === undefined && !presentationLayout(config ?? lexmitConfig())) {
-        stdout.write(`${PRESENTATION_OFF}\n`)
-        return 0
-    }
-
     let plan
     try {
-        plan = buildI18nPresentationPlan(planOptions)
+        // The bot runs this on every project, so a config without a table is a no-op, not a
+        // failure. The layout is resolved once, so the check and the plan never disagree.
+        const { config, ...planOptions } = options
+        const layout = planOptions.layout ?? presentationLayout(config ?? lexmitConfig())
+        if (!layout) {
+            stdout.write(`${PRESENTATION_OFF}\n`)
+            return 0
+        }
+        plan = buildI18nPresentationPlan({ ...planOptions, layout })
     } catch (error) {
         stderr.write(`lexmit presentation: planning failed: ${errorMessage(error)}\n`)
         return 1
