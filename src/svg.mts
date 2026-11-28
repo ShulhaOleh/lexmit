@@ -129,6 +129,16 @@ export function renderStatusSvg(
     ].join('\n')
 }
 
+export const LEGEND_STATES = STATES
+const LEGEND_SIZE = 12
+
+// The README legend uses one solid swatch per state. They are generated from the same palette
+// as the status bars, so the two can never disagree.
+export function renderLegendSvg(state: (typeof STATES)[number], palette?: Partial<Palette>) {
+    const fill = escapeXml(paletteValues(palette)[state])
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${LEGEND_SIZE}" height="${LEGEND_SIZE}" viewBox="0 0 ${LEGEND_SIZE} ${LEGEND_SIZE}"><rect width="${LEGEND_SIZE}" height="${LEGEND_SIZE}" fill="${fill}"/></svg>\n`
+}
+
 export function generateStatusAssets({
     i18nDir = lexmitConfig().i18nDir,
     outputDir = resolve(lexmitConfig().root, lexmitConfig().statusAssetDir),

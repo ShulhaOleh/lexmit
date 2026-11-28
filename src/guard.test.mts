@@ -72,10 +72,15 @@ test('only derived paths are writer output', () => {
         'contributors'
     )
 
-    // English is the contributors' file and the legend is hand-maintained.
+    // English is the contributors' file. The legend swatches are generated, and anything else
+    // in legend/ belongs to the project.
     assert.equal(classifyWriterPath(`${LOCALE_DIR}/en.json`, FIXTURE_LAYOUT), undefined)
     assert.equal(
         classifyWriterPath('assets/i18n/status/legend/accepted.svg', FIXTURE_LAYOUT),
+        'status-asset'
+    )
+    assert.equal(
+        classifyWriterPath('assets/i18n/status/legend/extra.svg', FIXTURE_LAYOUT),
         undefined
     )
     assert.equal(classifyWriterPath('apps/desktop/src-tauri/src/lib.rs', FIXTURE_LAYOUT), undefined)
@@ -185,7 +190,7 @@ test('the guard refuses an edited English source, a new language and a rewritten
     })
 })
 
-test('the guard refuses unrelated files and legend edits', () => {
+test('the guard refuses unrelated files and allows the generated legend swatches', () => {
     withRepo((fixture) => {
         writeFileSync(join(fixture.cwd, 'CHANGELOG.md'), 'edited\n')
         git(fixture.cwd, ['add', '-A'])
@@ -193,7 +198,10 @@ test('the guard refuses unrelated files and legend edits', () => {
     })
     withRepo((fixture) => {
         writeFileSync(join(fixture.cwd, 'assets/i18n/status/legend/accepted.svg'), '<svg x=""/>\n')
-        assert.match(guard(fixture).errors.join('\n'), /legend\/accepted\.svg' is not a path/u)
+        writeFileSync(join(fixture.cwd, 'assets/i18n/status/legend/review.svg'), '<svg y=""/>\n')
+        const result = guard(fixture)
+        assert.deepEqual(result.errors, [])
+        assert.equal(result.pass, true)
     })
 })
 

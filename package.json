@@ -43,8 +43,7 @@
     },
     "files": [
         "dist/*.mjs",
-        "dist/runtime.d.mts",
-        "assets"
+        "dist/runtime.d.mts"
     ],
     "scripts": {
         "build": "tsc src/cli.mts src/runtime.mts --ignoreConfig --noCheck --outDir dist --rootDir src --module nodenext --target es2022 --declaration --rewriteRelativeImportExtensions --allowImportingTsExtensions",

@@ -9,7 +9,7 @@ import {
     writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import test from 'node:test'
 import { FIXTURE_LAYOUT } from './fixtures/layout.mts'
 import {
@@ -18,7 +18,7 @@ import {
     runI18nPresentationLifecycle,
 } from './presentation.mts'
 import { deriveTargetStatus } from './summaries.mts'
-import { renderStatusSvg } from './svg.mts'
+import { LEGEND_STATES, renderLegendSvg, renderStatusSvg } from './svg.mts'
 
 const README_FIXTURE =
     '# Fixture\n\n<!-- TRANSLATION_STATUS_START -->\nstale placeholder\n<!-- TRANSLATION_STATUS_END -->\n\nAfter marker text.\n'
@@ -231,7 +231,7 @@ test('top-level status SVGs outside the expected locale set are obsolete regardl
     })
 })
 
-test('legend directory is never swept: real swatches and an unrelated extra file inside legend/ both survive apply untouched', () => {
+test('the legend swatches are regenerated and any other file in legend/ survives apply untouched', () => {
     withFixture({}, (fixture) => {
         const legendDir = join(fixture.statusAssetDir, 'legend')
         mkdirSync(legendDir, { recursive: true })
@@ -247,15 +247,26 @@ test('legend directory is never swept: real swatches and an unrelated extra file
 
         const plan = buildI18nPresentationPlan(fixture.options)
         assert.deepEqual(plan.obsolete, [])
-        assert.equal(
-            plan.operations.some((operation) => operation.path.includes('legend')),
-            false
+        assert.deepEqual(
+            plan.operations
+                .filter((operation) => operation.path.includes('legend'))
+                .map((operation) => [operation.type, basename(operation.path)]),
+            [
+                ['write-legend', 'accepted.svg'],
+                ['write-legend', 'missing.svg'],
+                ['write-legend', 'review.svg'],
+            ]
         )
 
         applyI18nPresentationPlan(plan)
-        for (const [name, bytes] of Object.entries(legendFiles)) {
-            assert.equal(readFileSync(join(legendDir, name), 'utf8'), bytes)
+        for (const state of LEGEND_STATES) {
+            assert.equal(
+                readFileSync(join(legendDir, `${state}.svg`), 'utf8'),
+                renderLegendSvg(state)
+            )
         }
+        assert.equal(readFileSync(join(legendDir, 'extra.svg'), 'utf8'), legendFiles['extra.svg'])
+        assert.equal(buildI18nPresentationPlan(fixture.options).clean, true)
     })
 })
 

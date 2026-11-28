@@ -103,14 +103,9 @@ Mark where the status table goes in your README:
 <!-- TRANSLATION_STATUS_END -->
 ```
 
-The table uses three legend images. Copy them once into a `legend` folder inside your
-`statusAssetDir`. Lexmit manages the SVG files directly inside `statusAssetDir` and removes any
-that no longer correspond to a locale.
-
-```sh
-mkdir -p assets/i18n/status/legend
-cp node_modules/@shulha/lexmit/assets/legend/*.svg assets/i18n/status/legend/
-```
+The bot writes one status image per language into `statusAssetDir`, plus the three legend images
+in its `legend` folder. Give it a folder of its own: lexmit removes any SVG directly inside it
+that no longer corresponds to a locale. Other files in `legend` are left alone.
 
 ## Commands
 
