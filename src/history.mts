@@ -189,6 +189,17 @@ function localeIdFromPath(path: string) {
     return basename(path, '.json')
 }
 
+// Git paths use forward slashes. Like inspection, only look at names directly in localeDir.
+export function isLocalePath(path: string, localeDir: string, localeId?: string) {
+    if (!path.startsWith(`${localeDir}/`)) return false
+    const file = path.slice(localeDir.length + 1)
+    return (
+        !file.includes('/') &&
+        file.endsWith('.json') &&
+        (localeId === undefined || file === `${SOURCE_LOCALE}.json` || file === `${localeId}.json`)
+    )
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -288,7 +299,6 @@ function buildSnapshot(
     }
     let sourceSeen = false
     for (const [path, id] of blobPaths) {
-        if (!path.endsWith('.json')) continue
         const localeId = localeIdFromPath(path)
         if (localeId === SOURCE_LOCALE) sourceSeen = true
         const text = contents.get(id)
@@ -557,20 +567,13 @@ function loadSnapshots(
               revision,
               git.treeBlobs(revision, localeDir),
           ])
-    if (localeId !== undefined) {
-        for (const [, paths] of blobPathsByRevision) {
-            for (const path of paths.keys()) {
-                if (
-                    path !== localeDir + '/en.json' &&
-                    path !== localeDir + '/' + localeId + '.json'
-                )
-                    paths.delete(path)
-            }
+    const wanted = new Set<string>()
+    for (const [, paths] of blobPathsByRevision) {
+        for (const [path, id] of paths) {
+            if (isLocalePath(path, localeDir, localeId)) wanted.add(id)
+            else paths.delete(path)
         }
     }
-    const wanted = new Set<string>()
-    for (const [, blobPaths] of blobPathsByRevision)
-        for (const id of blobPaths.values()) wanted.add(id)
     const contents = git.readBlobObservations
         ? git.readBlobObservations([...wanted])
         : git.readBlobs([...wanted])
@@ -676,9 +679,8 @@ export function workingTreeSnapshot(
     const blobPaths = new Map<string, string>()
     const contents = new Map<string, string>()
     for (const file of readdirSync(directory)) {
-        if (!file.endsWith('.json')) continue
-        if (localeId !== undefined && file !== 'en.json' && file !== localeId + '.json') continue
         const path = `${localeDir}/${file}`
+        if (!isLocalePath(path, localeDir, localeId)) continue
         blobPaths.set(path, path)
         const bytes = readFileSync(join(directory, file))
         try {
@@ -690,15 +692,23 @@ export function workingTreeSnapshot(
     return assertReadableSnapshot(buildSnapshot('working-tree', blobPaths, contents, cache))
 }
 
-export function stagedSnapshot(git: HistoryGit, localeDir = lexmitConfig().localeDir) {
+export function stagedSnapshot(
+    git: HistoryGit,
+    localeDir = lexmitConfig().localeDir,
+    localeId?: string
+) {
     const { entries, conflicted } = git.indexBlobs(localeDir)
-    if (conflicted.length > 0) {
-        throw new Error(`Unresolved merge conflict in ${conflicted.join(', ')}`)
+    const localeConflicts = conflicted.filter((path) => isLocalePath(path, localeDir, localeId))
+    if (localeConflicts.length > 0) {
+        throw new Error(`Unresolved merge conflict in ${localeConflicts.join(', ')}`)
     }
+    const localeEntries = new Map(
+        [...entries].filter(([path]) => isLocalePath(path, localeDir, localeId))
+    )
     const counters = { bundleParses: 0 }
     const cache = createBundleCache(counters)
-    const contents = git.readBlobs([...new Set(entries.values())])
-    return assertReadableSnapshot(buildSnapshot('staged', entries, contents, cache))
+    const contents = git.readBlobs([...new Set(localeEntries.values())])
+    return assertReadableSnapshot(buildSnapshot('staged', localeEntries, contents, cache))
 }
 
 // Committed history through HEAD plus one candidate tree, evaluated as a single further
@@ -747,7 +757,7 @@ export function analyzeWorkingTree(options: HistoryOptions = {}) {
 export function analyzeStaged(options: HistoryOptions = {}) {
     const git = options.git ?? createGitAdapter({ cwd: options.cwd })
     const history = options.history ?? analyzeCommittedHistory({ ...options, git })
-    return analyzeProspective(history, stagedSnapshot(git, options.localeDir))
+    return analyzeProspective(history, stagedSnapshot(git, options.localeDir, options.localeId))
 }
 
 function entryState(value: TargetValue | undefined): SummaryBase['state'] {

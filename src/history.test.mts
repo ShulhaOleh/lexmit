@@ -287,6 +287,42 @@ test('commits that do not touch locales are skipped without losing later events'
     })
 })
 
+test('history and working snapshots ignore nested locale files', () => {
+    withRepo((dir) => {
+        mkdirSync(join(dir, LOCALE_DIR, 'legacy'))
+        const baseline = commitLocales(
+            dir,
+            {
+                en: { a: 'A' },
+                de: { a: 'X' },
+                fr: { a: 'F' },
+                'legacy/en': { a: 'Old English', old: 'Old key' },
+                'legacy/de': { a: 'Old German' },
+            },
+            'baseline with archived locales'
+        )
+        const edit = commitLocales(dir, { de: { a: 'Y' }, 'legacy/de': '{' }, 'German edit')
+        const head = commitLocales(dir, { 'legacy/en': '{' }, 'archive edit')
+
+        for (const localeId of [undefined, 'de']) {
+            const options = { cwd: dir, baseline, localeDir: LOCALE_DIR, localeId }
+            const history = analyzeCommittedHistory(options)
+            assert.equal(history.revision, head)
+            assert.deepEqual(history.revisions, [baseline, edit])
+            assert.deepEqual([...history.snapshot.source], [['a', 'A']])
+            assert.deepEqual([...history.snapshot.locales.keys()], localeId ? ['de'] : ['de', 'fr'])
+            assert.equal(entryOf(history, 'de', 'a').checkpoint!.targetText, 'Y')
+            assert.deepEqual(history.gaps, [])
+            assert.equal(history.stats.blobLoads, localeId ? 3 : 4)
+
+            const working = analyzeWorkingTree({ ...options, history })
+            assert.deepEqual(working.snapshot.source, history.snapshot.source)
+            assert.deepEqual(working.snapshot.locales, history.snapshot.locales)
+            assert.deepEqual(working.prospectiveEvents, [])
+        }
+    })
+})
+
 test('first parent decides history, so branch detail arrives as one merge transition', () => {
     withRepo((dir) => {
         const baseline = commitLocales(dir, { en: { a: 'A' }, de: { a: 'Ah' } }, 'baseline')

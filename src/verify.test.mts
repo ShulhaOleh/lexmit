@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -13,7 +13,7 @@ import {
 } from './verify.mts'
 import { createGitAdapter } from './git.mts'
 import { HISTORY_EVENT } from './history-events.mts'
-import { stagedSnapshot } from './history.mts'
+import { analyzeStaged, stagedSnapshot } from './history.mts'
 
 // Whether the bot has caught up is asked of the staged index the same way the semantic gate
 // reads it, so the two gates never disagree about which tree they are judging.
@@ -90,6 +90,51 @@ test('unrelated staged paths skip history analysis', async () => {
         const result = checkStagedI18n({ cwd, baseline, localeDir: 'i18n' })
         assert.equal(result.skipped, true)
         assert.equal(result.pass, true)
+    })
+})
+
+test('verify --staged ignores nested English and target files', async () => {
+    await withFixture(({ cwd, baseline, write }) => {
+        const options = { cwd, baseline, localeDir: 'i18n' }
+        const stdout: string[] = []
+        const stderr: string[] = []
+        const run = () =>
+            runI18nEnforcement(['--staged'], {
+                ...options,
+                stdout: { write: (message) => stdout.push(message) },
+                stderr: { write: (message) => stderr.push(message) },
+            })
+
+        mkdirSync(join(cwd, 'i18n', 'legacy'))
+        writeFileSync(join(cwd, 'i18n', 'legacy', 'en.json'), '{')
+        writeFileSync(join(cwd, 'i18n', 'legacy', 'de.json'), JSON.stringify({ key: 'Old' }))
+        git(cwd, ['add', 'i18n/legacy'])
+        assert.equal(run(), 0, stderr.join(''))
+        assert.match(stdout.join(''), /skipped/u)
+
+        write('B', '? X')
+        git(cwd, ['add', 'i18n/en.json', 'i18n/de.json'])
+        assert.equal(run(), 0, stderr.join(''))
+        assert.match(stdout.join(''), /passed/u)
+        assert.equal(stagedSynchronization(cwd, baseline).pass, true)
+
+        writeFileSync(join(cwd, 'i18n', 'fr.json'), '{')
+        git(cwd, ['add', 'i18n/fr.json'])
+        const scoped = analyzeStaged({ ...options, localeId: 'de' })
+        assert.deepEqual([...scoped.snapshot.locales.keys()], ['de'])
+        assert.equal(scoped.snapshot.source.get('key'), 'B')
+    })
+})
+
+test('moving a staged locale into a nested directory still counts as removing it', async () => {
+    await withFixture(({ cwd, baseline }) => {
+        mkdirSync(join(cwd, 'i18n', 'legacy'))
+        renameSync(join(cwd, 'i18n', 'de.json'), join(cwd, 'i18n', 'legacy', 'de.json'))
+        git(cwd, ['add', '-A'])
+        assert.throws(
+            () => checkStagedI18n({ cwd, baseline, localeDir: 'i18n' }),
+            /target locale is missing: de/u
+        )
     })
 })
 

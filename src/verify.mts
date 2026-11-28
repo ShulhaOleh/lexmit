@@ -14,6 +14,7 @@ import {
     stagedSnapshot,
     assertHistoryDecisionEvidence,
     formatHistoryBaseline,
+    isLocalePath,
     workingTreeSnapshot,
 } from './history.mts'
 import { createGitAdapter } from './git.mts'
@@ -62,14 +63,6 @@ function snapshotBundles(snapshot: HistorySnapshot) {
         locales.set(localeId, bundle)
     }
     return { sourceBundle, locales }
-}
-
-function relevantPath(path: string, localeDir: string) {
-    const normalized = path.replaceAll('\\', '/')
-    return (
-        normalized === `${localeDir}/en.json` ||
-        (normalized.startsWith(`${localeDir}/`) && normalized.endsWith('.json'))
-    )
 }
 
 function comparePlan(plan: SyncPlan, current: { locales: Map<string, LocaleBundle> }) {
@@ -179,7 +172,7 @@ export function stagedI18nPaths({
     git,
 }: EnforcementOptions = {}) {
     const adapter = git ?? createGitAdapter({ cwd })
-    return adapter.stagedChangedPaths().filter((path) => relevantPath(path, localeDir))
+    return adapter.stagedChangedPaths().filter((path) => isLocalePath(path, localeDir))
 }
 
 // Both gates need the same reconstruction: committed history, the candidate tree read as one
@@ -287,7 +280,7 @@ export function checkStagedI18n(options: EnforcementOptions = {}) {
             analyzeSnapshot({ ...options, cwd, localeDir, git, snapshot, adopting: true })
         )
     }
-    if (!staged.some((path) => relevantPath(path, localeDir))) {
+    if (!staged.some((path) => isLocalePath(path, localeDir))) {
         return { pass: true, skipped: true as const, operations: [], allOperations: [] }
     }
     return checkI18nSemantics({

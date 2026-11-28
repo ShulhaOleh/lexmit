@@ -182,17 +182,16 @@ export function createGitAdapter({
             return id
         },
 
-        // Path limiting keeps unrelated commits out of the walk without hiding a revision
-        // that changed the locale directory, so non-i18n work between two locale commits
-        // costs nothing.
-        firstParentRevisions(baseline: string, revision: string, path: string) {
+        // Glob pathspecs keep * within one directory level, like local locale discovery.
+        firstParentRevisions(baseline: string, revision: string, localeDir: string) {
+            const directory = localeDir.replace(/[\\*?[\]]/gu, '\\$&')
             const result = call([
                 'rev-list',
                 '--first-parent',
                 '--reverse',
                 `${baseline}..${revision}`,
                 '--',
-                path,
+                `:(glob)${directory}/*.json`,
             ])
             return result.stdout.toString('utf8').split('\n').filter(Boolean)
         },
@@ -311,7 +310,8 @@ export function createGitAdapter({
         },
 
         stagedChangedPaths() {
-            const result = call(['diff', '--cached', '--name-only', '-z'])
+            // A rename can move a locale out of the directory, so keep the old path too.
+            const result = call(['diff', '--cached', '--no-renames', '--name-only', '-z'])
             return splitNulTerminated(result.stdout)
         },
 
