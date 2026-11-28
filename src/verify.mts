@@ -241,6 +241,13 @@ function semanticResult(analysis: ReturnType<typeof analyzeSnapshot>) {
     }
 }
 
+// lexmit init checks the working tree the way verify --staged checks the adopting commit,
+// before any config exists. It throws on the first problem, like the staged check.
+export function checkAdoptingTree({ cwd, localeDir }: { cwd: string; localeDir: string }) {
+    const snapshot = workingTreeSnapshot(cwd, localeDir)
+    return semanticResult(analyzeSnapshot({ cwd, localeDir, snapshot, adopting: true }))
+}
+
 // Has the bot caught up? Only the writer's own post-generation check and an explicit local
 // run ask this. It must never gate a contributor's commit.
 export function checkI18nSnapshot(options: EnforcementOptions = {}) {

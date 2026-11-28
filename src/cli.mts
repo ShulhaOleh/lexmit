@@ -7,6 +7,7 @@ import { runI18nTreeState } from './tree-state.mts'
 import { runI18nWriterGuard } from './guard.mts'
 import { updateTranslationContributors } from './contributors.mts'
 import { runReadmeCommand } from './readme.mts'
+import { runInit } from './init.mts'
 
 type Command = (args: string[]) => number | Promise<number>
 
@@ -17,6 +18,7 @@ function translatorCommand(flag: string): Command {
 
 const COMMANDS: Record<string, Command> = {
     help: translatorCommand('--help'),
+    init: (args) => runInit(args),
     status: translatorCommand('--status'),
     check: (args) => runI18nCli(args),
     missing: translatorCommand('--missing'),
