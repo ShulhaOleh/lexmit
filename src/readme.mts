@@ -3,16 +3,19 @@ import type { Inspection } from './inspection.mts'
 import type { StatusSummaries, SourceStatusSummary, TargetStatusSummary } from './summaries.mts'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { posix, resolve } from 'node:path'
-import { lexmitConfig, type ResolvedConfig } from './config.mts'
+import {
+    lexmitConfig,
+    PRESENTATION_OFF,
+    presentationLayout,
+    requirePresentationLayout,
+    type PresentationLayout,
+} from './config.mts'
 import { inspectLocales, localeNativeName } from './inspection.mts'
 import { buildStatusSummaries, deriveTargetStatus, targetFallbackLabel } from './summaries.mts'
 
 export type TranslationContributors = Record<string, string[]>
 type Metadata = { names: Record<string, string>; contributors: TranslationContributors }
-export type ReadmeLayout = Pick<
-    ResolvedConfig,
-    'readme' | 'localeDir' | 'statusAssetDir' | 'translationGuide'
->
+export type ReadmeLayout = PresentationLayout
 type ReadmeInputs = { i18nDir?: string; contributorsPath?: string; layout?: ReadmeLayout }
 
 const START_MARKER = '<!-- TRANSLATION_STATUS_START -->'
@@ -23,7 +26,9 @@ function readmeLink(layout: ReadmeLayout, path: string) {
     return posix.relative(posix.dirname(layout.readme), path)
 }
 
+// Without a configured guide the table carries no link, rather than one to a file nobody wrote.
 function translationGuide(layout: ReadmeLayout) {
+    if (layout.translationGuide === undefined) return undefined
     return `To improve an existing language or add a new one, follow the\n[translation guide](${readmeLink(layout, layout.translationGuide)}).`
 }
 const GITHUB_USERNAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/
@@ -151,7 +156,7 @@ export function renderTranslationStatusReadme({
     summaries,
     names,
     contributors,
-    layout = lexmitConfig(),
+    layout = requirePresentationLayout(),
 }: Metadata & { summaries: StatusSummaries; layout?: ReadmeLayout }) {
     if (!summaries?.source || !Array.isArray(summaries.targets)) {
         throw new Error('README renderer requires source and target summaries')
@@ -180,14 +185,15 @@ export function renderTranslationStatusReadme({
         '',
         '</div>',
     ]
-    return `${centered.join('\n')}\n\n${translationGuide(layout)}`
+    const guide = translationGuide(layout)
+    return guide ? `${centered.join('\n')}\n\n${guide}` : centered.join('\n')
 }
 
 export function buildTranslationTable(
     inspection: Inspection,
     contributors: TranslationContributors,
     summaries = buildStatusSummaries(inspection),
-    layout: ReadmeLayout = lexmitConfig()
+    layout: ReadmeLayout = requirePresentationLayout()
 ) {
     const metadata = buildLocaleRows(inspection, contributors)
     return renderTranslationStatusReadme({ summaries, ...metadata, layout })
@@ -196,7 +202,7 @@ export function buildTranslationTable(
 export function replaceTranslationTable(
     readme: string,
     table: string,
-    layout: ReadmeLayout = lexmitConfig()
+    layout: ReadmeLayout = requirePresentationLayout()
 ) {
     const start = readme.indexOf(START_MARKER)
     const end = readme.indexOf(END_MARKER)
@@ -205,7 +211,9 @@ export function replaceTranslationTable(
     }
 
     const before = readme.slice(0, start + START_MARKER.length)
-    const after = readme.slice(end).replace(`\n\n${translationGuide(layout)}`, '')
+    // Older versions wrote the guide paragraph after the end marker, so it is removed from there.
+    const guide = translationGuide(layout)
+    const after = guide ? readme.slice(end).replace(`\n\n${guide}`, '') : readme.slice(end)
     return `${before}\n\n${table}\n\n${after}`
 }
 
@@ -214,7 +222,7 @@ export function expectedReadme(
     {
         i18nDir = lexmitConfig().i18nDir,
         contributorsPath,
-        layout = lexmitConfig(),
+        layout = requirePresentationLayout(),
     }: ReadmeInputs = {}
 ) {
     const inspection = inspectLocales(i18nDir)
@@ -229,7 +237,7 @@ export function expectedReadme(
 }
 
 export function materializeReadme(
-    readmePath = resolve(lexmitConfig().root, lexmitConfig().readme),
+    readmePath = resolve(lexmitConfig().root, requirePresentationLayout().readme),
     inputs: ReadmeInputs = {}
 ) {
     const current = readFileSync(readmePath, 'utf8')
@@ -241,10 +249,10 @@ export function materializeReadme(
 export function runReadmeCommand(
     args: string[],
     {
-        readmePath = resolve(lexmitConfig().root, lexmitConfig().readme),
+        readmePath: readmePathOption,
         i18nDir = lexmitConfig().i18nDir,
         contributorsPath = defaultContributorsPath(),
-        layout = lexmitConfig(),
+        layout: layoutOption,
         stdout = process.stdout,
         stderr = process.stderr,
     }: CliIO & ReadmeInputs & { readmePath?: string } = {}
@@ -256,6 +264,13 @@ export function runReadmeCommand(
         stderr.write('Usage: lexmit readme [--stdout|--check|--write]\n')
         return 2
     }
+
+    const layout = layoutOption ?? presentationLayout(lexmitConfig())
+    if (!layout) {
+        stdout.write(`${PRESENTATION_OFF}\n`)
+        return 0
+    }
+    const readmePath = readmePathOption ?? resolve(lexmitConfig().root, layout.readme)
 
     const current = readFileSync(readmePath, 'utf8')
     const expected = expectedReadme(current, { i18nDir, contributorsPath, layout })

@@ -39,10 +39,13 @@ function normalizePath(path: string) {
 export function classifyWriterPath(path: string, layout: WriterLayout = lexmitConfig()) {
     const { localeDir, statusAssetDir } = layout
     const normalized = normalizePath(path)
-    if (normalized === layout.readme) return 'readme'
+    // With the status table off there is no README or asset folder for the writer to touch.
+    if (layout.readme !== undefined && normalized === layout.readme) return 'readme'
     if (normalized === layout.contributorsFile) return 'contributors'
     // The swatch paths are exact, so they are checked before any folder rule can claim them.
-    if (legendPaths(statusAssetDir).has(normalized)) return 'status-asset'
+    if (statusAssetDir !== undefined && legendPaths(statusAssetDir).has(normalized)) {
+        return 'status-asset'
+    }
 
     if (normalized.startsWith(`${localeDir}/`)) {
         const rest = normalized.slice(localeDir.length + 1)
@@ -51,7 +54,7 @@ export function classifyWriterPath(path: string, layout: WriterLayout = lexmitCo
     }
 
     // Direct children only. Apart from the swatches above, legend/ belongs to the project.
-    if (normalized.startsWith(`${statusAssetDir}/`)) {
+    if (statusAssetDir !== undefined && normalized.startsWith(`${statusAssetDir}/`)) {
         const rest = normalized.slice(statusAssetDir.length + 1)
         if (!rest.endsWith('.svg') || rest.includes('/')) return undefined
         return 'status-asset'
@@ -189,7 +192,7 @@ export function checkWriterOutput({
         )
     }
 
-    if (changed.some((path) => normalizePath(path) === readme)) {
+    if (readme !== undefined && changed.some((path) => normalizePath(path) === readme)) {
         const baseText = readAt(git, base, readme)
         const currentText = readWorking(cwd, readme)
         if (baseText === undefined || currentText === undefined) {

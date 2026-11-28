@@ -76,11 +76,15 @@ and uses forward slashes.
 | ------------------ | ---------------------------------------------------------- |
 | `historyBaseline`  | Optional. Full 40-character commit ID to start replay from |
 | `localeDir`        | The folder holding `en.json` and the other languages       |
-| `readme`           | The file that gets the status table                        |
-| `statusAssetDir`   | Where the per-language status images are written           |
+| `readme`           | Optional. The file that gets the status table              |
+| `statusAssetDir`   | Optional. Where the status images are written              |
 | `contributorsFile` | Where translator credits are stored, outside `localeDir`   |
-| `translationGuide` | The guide the status table links translators to            |
+| `translationGuide` | Optional. The guide the status table links translators to  |
 | `maintainers`      | Optional GitHub logins treated like repository admins      |
+
+`readme` and `statusAssetDir` are set together, because the table shows the images. Leave out
+both, and `translationGuide`, for no status table: the bot then writes only the review markers and
+translator credits. Without `translationGuide` the table has no guide link.
 
 History replay starts at a baseline commit, where each valid, unmarked translation counts as
 Accepted. Without `historyBaseline`, lexmit finds the most recent commit on the branch's

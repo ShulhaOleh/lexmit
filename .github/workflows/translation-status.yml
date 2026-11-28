@@ -76,7 +76,7 @@ jobs:
                   # The files the writer owns, read from the config so nothing else is ever staged.
                   mapfile -t OWNED < <(node -e '
                     const c = JSON.parse(require("fs").readFileSync("lexmit.config.json", "utf8"))
-                    for (const path of [c.readme, c.contributorsFile, c.statusAssetDir, c.localeDir]) console.log(path)
+                    for (const path of [c.readme, c.contributorsFile, c.statusAssetDir, c.localeDir]) if (path !== undefined) console.log(path)
                   ')
 
                   # A rejected push is the one recoverable outcome and is the only thing that

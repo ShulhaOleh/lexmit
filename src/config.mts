@@ -6,11 +6,20 @@ export const CONFIG_FILE = 'lexmit.config.json'
 type LexmitConfig = {
     historyBaseline?: string
     localeDir: string
-    readme: string
-    statusAssetDir: string
+    readme?: string
+    statusAssetDir?: string
     contributorsFile: string
-    translationGuide: string
+    translationGuide?: string
     maintainers: string[]
+}
+
+// The README table and status images are one feature: the table links the images. A project
+// without a README sets neither, and lexmit then only maintains markers and credits.
+export type PresentationLayout = {
+    readme: string
+    localeDir: string
+    statusAssetDir: string
+    translationGuide?: string
 }
 
 const CONFIG_KEYS = [
@@ -103,15 +112,27 @@ export function parseConfig(text: string): LexmitConfig {
         throw new Error(`${CONFIG_FILE}: unknown key(s) ${unknownKeys.join(', ')}`)
     }
     const fields = raw as Record<string, unknown>
-    const config = {
+    if ((fields.readme === undefined) !== (fields.statusAssetDir === undefined)) {
+        throw new Error(
+            `${CONFIG_FILE}: readme and statusAssetDir go together. Set both for the status table, or neither`
+        )
+    }
+    if (fields.translationGuide !== undefined && fields.readme === undefined) {
+        throw new Error(
+            `${CONFIG_FILE}: translationGuide is linked from the status table, so it needs readme`
+        )
+    }
+    const optionalPath = (key: 'readme' | 'statusAssetDir' | 'translationGuide') =>
+        fields[key] === undefined ? {} : { [key]: parseRepositoryPath(key, fields[key]) }
+    const config: LexmitConfig = {
         ...(fields.historyBaseline === undefined
             ? {}
             : { historyBaseline: parseBaseline(fields.historyBaseline) }),
         localeDir: parseRepositoryPath('localeDir', fields.localeDir),
-        readme: parseRepositoryPath('readme', fields.readme),
-        statusAssetDir: parseRepositoryPath('statusAssetDir', fields.statusAssetDir),
+        ...optionalPath('readme'),
+        ...optionalPath('statusAssetDir'),
         contributorsFile: parseRepositoryPath('contributorsFile', fields.contributorsFile),
-        translationGuide: parseRepositoryPath('translationGuide', fields.translationGuide),
+        ...optionalPath('translationGuide'),
         maintainers: parseMaintainers(fields.maintainers),
     }
     // Every JSON file directly inside localeDir is read as a language.
@@ -136,4 +157,27 @@ let current: ResolvedConfig | undefined
 export function lexmitConfig() {
     current ??= loadConfig(process.cwd())
     return current
+}
+
+/** The status table's layout, or undefined when the config turns the table off. */
+export function presentationLayout(
+    config: Pick<LexmitConfig, 'readme' | 'statusAssetDir' | 'localeDir' | 'translationGuide'>
+): PresentationLayout | undefined {
+    if (config.readme === undefined || config.statusAssetDir === undefined) return undefined
+    return {
+        readme: config.readme,
+        localeDir: config.localeDir,
+        statusAssetDir: config.statusAssetDir,
+        ...(config.translationGuide === undefined
+            ? {}
+            : { translationGuide: config.translationGuide }),
+    }
+}
+
+export const PRESENTATION_OFF = `The status table is off: ${CONFIG_FILE} sets no readme.`
+
+export function requirePresentationLayout(config = lexmitConfig()) {
+    const layout = presentationLayout(config)
+    if (!layout) throw new Error(PRESENTATION_OFF)
+    return layout
 }

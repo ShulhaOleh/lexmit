@@ -1,7 +1,7 @@
 import type { SourceStatusSummary, TargetStatusSummary } from './summaries.mts'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { lexmitConfig } from './config.mts'
+import { lexmitConfig, requirePresentationLayout } from './config.mts'
 import { buildStatusSummaries } from './summaries.mts'
 import { inspectLocales } from './inspection.mts'
 
@@ -141,7 +141,7 @@ export function renderLegendSvg(state: (typeof STATES)[number], palette?: Partia
 
 export function generateStatusAssets({
     i18nDir = lexmitConfig().i18nDir,
-    outputDir = resolve(lexmitConfig().root, lexmitConfig().statusAssetDir),
+    outputDir = resolve(lexmitConfig().root, requirePresentationLayout().statusAssetDir),
 }: { i18nDir?: string; outputDir?: string } = {}) {
     const inspection = inspectLocales(i18nDir)
     const summaries = buildStatusSummaries(inspection)

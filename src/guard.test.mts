@@ -302,3 +302,15 @@ test('the tree description is stable, and covers new, tracked and deleted paths'
         assert.match(deleted, /absent assets\/i18n\/status\/de\.svg/u)
     })
 })
+
+test('with the status table off the writer owns no README and no status images', () => {
+    const layout = {
+        localeDir: FIXTURE_LAYOUT.localeDir,
+        contributorsFile: FIXTURE_LAYOUT.contributorsFile,
+    }
+    assert.equal(classifyWriterPath('README.md', layout), undefined)
+    assert.equal(classifyWriterPath('assets/i18n/status/de.svg', layout), undefined)
+    assert.equal(classifyWriterPath('assets/i18n/status/legend/accepted.svg', layout), undefined)
+    assert.equal(classifyWriterPath(`${LOCALE_DIR}/de.json`, layout), 'locale')
+    assert.equal(classifyWriterPath(FIXTURE_LAYOUT.contributorsFile, layout), 'contributors')
+})

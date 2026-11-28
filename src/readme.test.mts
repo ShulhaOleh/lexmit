@@ -241,3 +241,19 @@ test('table pipes and Markdown-special locale names remain one safe table cell',
     assert.equal((rowWithoutImage.match(/(?<!\\)\|/gu) ?? []).length, 4)
     assert.ok(row.includes('A \\| B \\[x\\] \\(y\\) \\\\ (de)'))
 })
+
+test('without a translation guide the table has no guide paragraph', () => {
+    const { translationGuide: _, ...layout } = FIXTURE_LAYOUT
+    const rendered = renderTranslationStatusReadme({
+        summaries: { source: { kind: 'source', locale: 'en', total: 1 }, targets: [] },
+        names: { en: 'English' },
+        contributors: {},
+        layout,
+    })
+    assert.doesNotMatch(rendered, /translation guide/u)
+    assert.match(rendered, /<\/div>$/u)
+
+    const readme = '# x\n\n<!-- TRANSLATION_STATUS_START -->\n<!-- TRANSLATION_STATUS_END -->\n'
+    const once = replaceTranslationTable(readme, rendered, layout)
+    assert.equal(replaceTranslationTable(once, rendered, layout), once)
+})

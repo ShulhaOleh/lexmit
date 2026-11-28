@@ -544,3 +544,21 @@ test('planning failure via CLI reports exit 1 with a descriptive message and no 
         assert.equal(readFileSync(fixture.readmePath, 'utf8'), '# broken\n')
     })
 })
+
+test('a config without a readme turns presentation off: both modes exit 0 and touch nothing', () => {
+    withFixture({}, (fixture) => {
+        const before = readFileSync(fixture.readmePath, 'utf8')
+        for (const mode of ['--check', '--write']) {
+            const output = { value: '' }
+            const stream = { write: (chunk: string) => (output.value += chunk) }
+            const status = runI18nPresentationLifecycle([mode], {
+                stdout: stream,
+                stderr: stream,
+                config: { localeDir: FIXTURE_LAYOUT.localeDir },
+            })
+            assert.equal(status, 0)
+            assert.match(output.value, /status table is off/u)
+        }
+        assert.equal(readFileSync(fixture.readmePath, 'utf8'), before)
+    })
+})

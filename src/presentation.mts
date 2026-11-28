@@ -1,7 +1,12 @@
 import { errorMessage, type CliIO } from './io.mts'
 import { mkdirSync, readFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { lexmitConfig } from './config.mts'
+import {
+    lexmitConfig,
+    PRESENTATION_OFF,
+    presentationLayout,
+    requirePresentationLayout,
+} from './config.mts'
 import { writeSerializedFileAtomically } from './files.mts'
 import { inspectLocales } from './inspection.mts'
 import { buildStatusSummaries } from './summaries.mts'
@@ -61,10 +66,10 @@ function comparePaths(a: string, b: string) {
 /** Builds a read-only presentation plan from one shared summary snapshot. */
 export function buildI18nPresentationPlan({
     i18nDir = lexmitConfig().i18nDir,
-    readmePath = resolve(lexmitConfig().root, lexmitConfig().readme),
-    statusAssetDir = resolve(lexmitConfig().root, lexmitConfig().statusAssetDir),
+    readmePath = resolve(lexmitConfig().root, requirePresentationLayout().readme),
+    statusAssetDir = resolve(lexmitConfig().root, requirePresentationLayout().statusAssetDir),
     contributorsPath,
-    layout = lexmitConfig(),
+    layout = requirePresentationLayout(),
 }: PresentationOptions = {}) {
     const inspection = inspectLocales(i18nDir)
     const summaries = buildStatusSummaries(inspection)
@@ -195,7 +200,7 @@ export function runI18nPresentationLifecycle(
         stdout = process.stdout,
         stderr = process.stderr,
         ...options
-    }: CliIO & PresentationOptions = {}
+    }: CliIO & PresentationOptions & { config?: Parameters<typeof presentationLayout>[0] } = {}
 ) {
     const mode = args.length === 1 ? args[0] : undefined
     if (mode !== '--check' && mode !== '--write') {
@@ -203,9 +208,16 @@ export function runI18nPresentationLifecycle(
         return 2
     }
 
+    // The bot runs this on every project, so a config without a table is a no-op, not a failure.
+    const { config, ...planOptions } = options
+    if (planOptions.layout === undefined && !presentationLayout(config ?? lexmitConfig())) {
+        stdout.write(`${PRESENTATION_OFF}\n`)
+        return 0
+    }
+
     let plan
     try {
-        plan = buildI18nPresentationPlan(options)
+        plan = buildI18nPresentationPlan(planOptions)
     } catch (error) {
         stderr.write(`lexmit presentation: planning failed: ${errorMessage(error)}\n`)
         return 1

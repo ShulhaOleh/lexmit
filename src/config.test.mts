@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CONFIG_FILE, loadConfig, parseConfig } from './config.mts'
+import { CONFIG_FILE, loadConfig, parseConfig, presentationLayout } from './config.mts'
 
 const VALID = {
     historyBaseline: 'da1040c9f04d7e004d5cd1fee3af15fabaa80b7e',
@@ -81,8 +81,38 @@ test('config rejects maintainers that are not a list of distinct GitHub logins',
 
 test('config rejects unknown and missing keys', () => {
     assert.throws(parseWith({ localDir: 'i18n' }), /unknown key\(s\) localDir/u)
-    assert.throws(parseWith({ readme: undefined }), /readme must be/u)
+    assert.throws(parseWith({ localeDir: undefined }), /localeDir must be/u)
     assert.throws(() => parseConfig('[]'), /must hold a JSON object/u)
+})
+
+test('the status table is optional, but readme and statusAssetDir come as a pair', () => {
+    const off = parseWith({
+        readme: undefined,
+        statusAssetDir: undefined,
+        translationGuide: undefined,
+    })()
+    assert.equal(off.readme, undefined)
+    assert.equal(off.statusAssetDir, undefined)
+    assert.equal('readme' in off, false)
+    assert.equal(presentationLayout(off), undefined)
+
+    assert.throws(parseWith({ readme: undefined }), /readme and statusAssetDir go together/u)
+    assert.throws(
+        parseWith({ statusAssetDir: undefined }),
+        /readme and statusAssetDir go together/u
+    )
+    assert.throws(
+        parseWith({ readme: undefined, statusAssetDir: undefined }),
+        /translationGuide is linked from the status table, so it needs readme/u
+    )
+    assert.throws(parseWith({ readme: '' }), /readme must be a non-empty string/u)
+
+    const noGuide = parseWith({ translationGuide: undefined })()
+    assert.deepEqual(presentationLayout(noGuide), {
+        readme: VALID.readme,
+        localeDir: VALID.localeDir,
+        statusAssetDir: VALID.statusAssetDir,
+    })
 })
 
 test('config rejects paths Git would never report', () => {
