@@ -59,7 +59,7 @@ The command it installs is `lexmit`.
 
 ## Set up
 
-Run `lexmit init` at the root of your repository:
+Run `lexmit init` in your repository:
 
 ```sh
 npx lexmit init --github main
@@ -112,9 +112,8 @@ and uses forward slashes.
 | `translationGuide` | Optional. The guide the status table links translators to  |
 | `maintainers`      | Optional GitHub logins treated like repository admins      |
 
-`readme` and `statusAssetDir` are set together, because the table shows the images. Leave out
-both, and `translationGuide`, for no status table: the bot then writes only the review markers and
-translator credits. Without `translationGuide` the table has no guide link.
+`readme` and `statusAssetDir` are set together, because the table shows the images. Without them
+there is no status table, and the bot writes only the review markers and translator credits.
 
 History replay starts at a baseline commit, where each valid, unmarked translation counts as
 Accepted. Without `historyBaseline`, lexmit finds the most recent commit on the branch's
@@ -202,9 +201,9 @@ Both return the tag unchanged when the platform has no name for it.
 
 ## In CI
 
-On GitHub, the workflow `lexmit init --github <branch>` writes calls the reusable
-`verify.yml` workflow on every pull request. It checks the pull request with the lexmit version
-pinned in your `package.json`, with full history and read-only access.
+On GitHub, `lexmit init --github <branch>` writes a workflow that calls the reusable `verify.yml`
+on every pull request. It checks the pull request with the lexmit version pinned in your
+`package.json`, with full history and read-only access.
 
 In other CI, use these steps. Fetch full history so lexmit can find the baseline and replay
 changes from it.
@@ -213,7 +212,7 @@ changes from it.
 - uses: actions/checkout@v7
   with:
       fetch-depth: 0
-- uses: actions/setup-node@v4
+- uses: actions/setup-node@v7
   with:
       node-version: 22
 - run: npm ci
@@ -222,8 +221,9 @@ changes from it.
 
 ## The translation status bot
 
-`lexmit init --github <branch>` writes this for you. To call the reusable workflow by hand, add a
-workflow like the one below. The workflow tag selects the workflow itself.
+`lexmit init --github <branch>` sets this up together with the pull request check. To call the
+reusable workflow by hand, add a workflow like the one below. The workflow tag selects the
+workflow itself.
 The workflow installs the exact `@shulha/lexmit` version pinned as `x.y.z` in `dependencies` or
 `devDependencies` in your `package.json`.
 
