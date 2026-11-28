@@ -1,0 +1,56 @@
+name: Verify translations
+
+# Called from a project's pull_request workflow to verify translations with its pinned lexmit.
+# GitHub checks out the PR merge commit, whose first parent is the base branch. This lets lexmit
+# derive the baseline from the base branch's history. On the adopting PR, the merge commit itself
+# becomes the baseline because it adds lexmit.config.json to that history.
+on:
+    workflow_call:
+        inputs:
+            package-json:
+                description: The package.json that pins @shulha/lexmit, relative to the repository root.
+                default: package.json
+                type: string
+
+concurrency:
+    group: lexmit-verify-${{ github.repository }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    verify:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 22
+                  package-manager-cache: false
+
+            # A range would let the bot run a newer lexmit than the one the caller checks with.
+            - name: Install lexmit
+              env:
+                  PACKAGE_JSON: ${{ inputs.package-json }}
+              run: |
+                  set -euo pipefail
+                  if [ ! -f "$PACKAGE_JSON" ]; then
+                    echo "::error::$PACKAGE_JSON does not exist. Pass the package.json that pins @shulha/lexmit as package-json."
+                    exit 1
+                  fi
+                  VERSION=$(node -e '
+                    const pkg = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
+                    const version = pkg.dependencies?.["@shulha/lexmit"] ?? pkg.devDependencies?.["@shulha/lexmit"]
+                    if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) {
+                      console.error(`::error::${process.argv[1]} must pin @shulha/lexmit to an exact version, found ${version ?? "no @shulha/lexmit dependency"}`)
+                      process.exit(1)
+                    }
+                    console.log(version)
+                  ' "$PACKAGE_JSON")
+                  npm install --global "@shulha/lexmit@$VERSION"
+
+            - run: lexmit verify
