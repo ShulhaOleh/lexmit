@@ -112,9 +112,6 @@ mkdir -p assets/i18n/status/legend
 cp node_modules/@shulha/lexmit/assets/legend/*.svg assets/i18n/status/legend/
 ```
 
-For a local `lexmit presentation` run before the bot has generated contributor credits, create
-the configured `contributorsFile` with `{}`.
-
 ## Commands
 
 | Command                       | What it does                                            |

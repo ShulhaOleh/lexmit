@@ -61,6 +61,9 @@ export function readTranslationContributors(
     try {
         contributors = JSON.parse(readFileSync(path, 'utf8'))
     } catch (error) {
+        // The bot writes this file on its first run, so a project that has just adopted lexmit
+        // has no credits yet. A file that exists but cannot be read or parsed is still an error.
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return {}
         throw new Error(`Failed to read translation contributors at ${path}`, { cause: error })
     }
 

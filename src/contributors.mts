@@ -1,7 +1,7 @@
 import type { TranslationContributors } from './readme.mts'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { parseTargetValue, TARGET_VALUE_KIND } from './runtime.mts'
 import { lexmitConfig } from './config.mts'
@@ -364,9 +364,15 @@ export async function updateTranslationContributors() {
         lexmitConfig().maintainers
     )
     const credited = applyMaintainerAttribution(contributors, maintainers, creators)
-    writeFileSync(
+    writeTranslationContributors(
         resolve(lexmitConfig().root, lexmitConfig().contributorsFile),
-        `${JSON.stringify(credited, null, 4)}\n`
+        credited
     )
     process.stdout.write('Updated translator credits.\n')
+}
+
+// The configured path may name a folder nothing has created yet, such as on the first run.
+export function writeTranslationContributors(path: string, credited: TranslationContributors) {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, `${JSON.stringify(credited, null, 4)}\n`)
 }

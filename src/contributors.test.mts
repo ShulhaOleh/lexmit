@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,6 +14,7 @@ import {
     localeCommitComparer,
     localeJsonChanged,
     maintainerLogins,
+    writeTranslationContributors,
 } from './contributors.mts'
 import { createGitAdapter } from './git.mts'
 
@@ -938,4 +939,15 @@ test('an empty locale history cannot inherit the preceding locale creator', asyn
         () => true
     )
     assert.deepEqual(result, { contributors: { de: ['Creator'] }, creators: { de: 'Creator' } })
+})
+
+test('translator credits are written into a folder that does not exist yet', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'lexmit-credits-'))
+    try {
+        const path = join(directory, 'i18n', 'credits', 'contributors.json')
+        writeTranslationContributors(path, { de: ['TarekLP'] })
+        assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { de: ['TarekLP'] })
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
 })

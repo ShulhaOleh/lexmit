@@ -1300,6 +1300,23 @@ test('translation contributor metadata rejects duplicates and invalid GitHub use
     }
 })
 
+test('a missing contributors file reads as no credits, and a malformed one still fails', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'lexmit-i18n-contributors-'))
+    const contributorsPath = join(directory, 'contributors.json')
+
+    try {
+        assert.deepEqual(readTranslationContributors(contributorsPath), {})
+
+        writeFileSync(contributorsPath, '{')
+        assert.throws(
+            () => readTranslationContributors(contributorsPath),
+            /Failed to read translation contributors/
+        )
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})
+
 test('README generation keeps supplied locales structurally strict', () => {
     withLocales(
         { 'en.json': { key: 'English' }, 'de.json': { key: '! Superseded English' } },
