@@ -46,8 +46,8 @@ it commits.
 - Locale files as one JSON file per language, named by canonical language tag (`en.json`,
   `de.json`, `zh-CN.json`), with `en.json` as the source. Keys may nest. Every leaf value must
   be a non-empty string.
-- LF line endings in checkouts, set with `* text=auto eol=lf` in `.gitattributes`, if anyone
-  runs lexmit on Windows
+- LF line endings for the files lexmit writes, if anyone runs lexmit on Windows. `lexmit init`
+  prints the `.gitattributes` lines when they are missing
 
 ## Install
 
@@ -56,6 +56,36 @@ npm install --save-dev --save-exact @shulha/lexmit
 ```
 
 The command it installs is `lexmit`.
+
+## Set up
+
+Run `lexmit init` at the root of your repository:
+
+```sh
+npx lexmit init --github main
+```
+
+It finds the folder holding `en.json`, checks every locale file and writes `lexmit.config.json`,
+the README markers and, with `--github <branch>`, a GitHub workflow. The workflow runs `lexmit
+verify` on pull requests and the translation status bot on pushes to that branch. If any check
+fails, init writes nothing and lists what to fix. It never installs, stages or commits.
+
+The commit that adds the config becomes the history baseline, and every unmarked translation in
+it counts as Accepted. Stage init's files together with any locale fixes, run
+`lexmit verify --staged`, then commit.
+
+| Option                       | What it does                                                   |
+| ---------------------------- | -------------------------------------------------------------- |
+| `--locale-dir <path>`        | The folder holding `en.json`, when there are several           |
+| `--readme <path>`            | Put the status table in this file instead of `README.md`       |
+| `--no-status-table`          | No status table and no images                                  |
+| `--translation-guide <path>` | Link the status table to this guide                            |
+| `--package-json <path>`      | The `package.json` that pins lexmit, in a monorepo             |
+| `--github <branch>`          | Write `.github/workflows/translations.yml` for this branch     |
+| `--no-prompt`                | Never ask. Required outside a terminal, and fails on ambiguity |
+| `--dry-run`                  | Show what init would write, and write nothing                  |
+
+Running init again only adds what is missing. It never rewrites an existing config.
 
 ## Configure
 
@@ -115,6 +145,7 @@ that no longer corresponds to a locale. Other files in `legend` are left alone.
 
 | Command                       | What it does                                            |
 | ----------------------------- | ------------------------------------------------------- |
+| `lexmit init`                 | Set up lexmit in a repository                           |
 | `lexmit help`                 | Show the translator workflow                            |
 | `lexmit status`               | Coverage for every language, from the stored markers    |
 | `lexmit check [locale]`       | Validate all locales, or English and the named locale   |
@@ -171,7 +202,11 @@ Both return the tag unchanged when the platform has no name for it.
 
 ## In CI
 
-Use these steps in your CI job. Fetch full history so lexmit can find the baseline and replay
+On GitHub, the workflow `lexmit init --github <branch>` writes calls the reusable
+`verify.yml` workflow on every pull request. It checks the pull request with the lexmit version
+pinned in your `package.json`, with full history and read-only access.
+
+In other CI, use these steps. Fetch full history so lexmit can find the baseline and replay
 changes from it.
 
 ```yaml
@@ -187,7 +222,8 @@ changes from it.
 
 ## The translation status bot
 
-Call the reusable workflow from your repository. The workflow tag selects the workflow itself.
+`lexmit init --github <branch>` writes this for you. To call the reusable workflow by hand, add a
+workflow like the one below. The workflow tag selects the workflow itself.
 The workflow installs the exact `@shulha/lexmit` version pinned as `x.y.z` in `dependencies` or
 `devDependencies` in your `package.json`.
 
