@@ -5,22 +5,26 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 ## Unreleased
 
+### Breaking
+
+- The package no longer ships the legend images, because the bot now writes them.
+- The bot now replaces custom legend images with its own.
+
 ### Added
 
-- Added lexmit init, which checks a repository and writes the config, the README markers and, with --github, a workflow.
-- Added a reusable verify workflow that checks pull requests with the pinned lexmit.
+- Added lexmit init to set up a repository.
+- Added a reusable workflow that verifies pull requests.
 
 ### Changed
 
-- The status table is optional. Leave out readme and statusAssetDir, and the bot writes only markers and credits.
-- translationGuide is optional, and without it the status table has no guide link.
-- The bot writes the legend images, and the package no longer ships them. If you copied them by hand, nothing changes.
+- readme and statusAssetDir are now optional, so the status table can be turned off.
+- translationGuide is now optional.
 
 ### Fixed
 
-- Fixed history reading JSON files in folders below localeDir as languages.
-- Fixed local presentation commands failing before the bot had written credits.
-- Fixed the bot failing when the credits file's folder did not exist.
+- Fixed history reading JSON files in folders below localeDir.
+- Fixed presentation commands failing before the bot wrote translator credits.
+- Fixed the bot failing when the folder for contributorsFile did not exist.
 
 ## 0.2.0
 
