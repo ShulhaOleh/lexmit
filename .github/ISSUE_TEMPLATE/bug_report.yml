@@ -1,0 +1,25 @@
+name: Bug Report
+description: Something isn't working
+labels: [bug]
+body:
+    - type: textarea
+      id: description
+      attributes:
+          label: What happened?
+          placeholder: What you expected, and what happened instead.
+      validations:
+          required: true
+    - type: textarea
+      id: reproduction
+      attributes:
+          label: Steps to reproduce
+          placeholder: The lexmit command or code you ran, its output or error, and the locale files involved if relevant.
+      validations:
+          required: true
+    - type: input
+      id: environment
+      attributes:
+          label: Environment
+          placeholder: lexmit version, Node or Bun version, OS
+      validations:
+          required: true
