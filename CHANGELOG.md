@@ -14,6 +14,7 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 - Added lexmit init to set up a repository.
 - Added a reusable workflow that verifies pull requests.
+- Added lexmit serve --stdio, a JSON interface for translator apps.
 
 ### Changed
 
@@ -25,6 +26,7 @@ GitHub Release notes, so entries are written for someone upgrading.
 - Fixed history reading JSON files in folders below localeDir.
 - Fixed presentation commands failing before the bot wrote translator credits.
 - Fixed the bot failing when the folder for contributorsFile did not exist.
+- Fixed the baseline lookup failing under some Git log settings.
 
 ## 0.2.0
 
