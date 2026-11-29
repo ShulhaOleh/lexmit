@@ -32,8 +32,11 @@ import {
 import {
     applyReviewAction,
     buildReviewCandidates,
+    keepAvailability,
+    planReviewAction,
     prepareI18nReview,
     REVIEW_ACTION,
+    reviewEditFindings,
     reviewEditProblems,
     reviewLocaleSession,
     runI18nReview,
@@ -309,6 +312,68 @@ test('Keep, Edit, and Skip have exact persisted-state semantics', () => {
         changed: false,
         storedValue: '? X {name}',
     })
+})
+
+test('Keep is blocked by a placeholder mismatch first, then by sync-and-commit or an explicit marker', () => {
+    const candidate = candidateFor([
+        { en: { value: 'A {name}' }, de: { value: 'X {name}' } },
+        { en: { value: 'B {name}' }, de: { value: '? X {name}' } },
+    ])
+    const unrecordable = { ...candidate, committedValue: candidate.currentTargetText }
+
+    assert.deepEqual(keepAvailability(candidate), { available: true })
+    assert.deepEqual(keepAvailability(unrecordable), {
+        available: false,
+        reason: 'no-acceptance-diff',
+        remediation: 'sync-and-commit',
+    })
+    assert.deepEqual(keepAvailability({ ...unrecordable, evidenceIncomplete: true }), {
+        available: false,
+        reason: 'no-acceptance-diff',
+        remediation: 'commit-explicit-marker',
+    })
+    for (const input of [candidate, unrecordable]) {
+        assert.deepEqual(keepAvailability({ ...input, placeholderCompatible: false }), {
+            available: false,
+            reason: 'placeholder-mismatch',
+        })
+    }
+})
+
+test('Keep and Edit plans replace one leaf without mutating the input bundle', () => {
+    const bundle = { nested: { value: '? X {name}', other: 'Other' }, value: '? X {name}' }
+    const before = structuredClone(bundle)
+    const candidate = candidateFor([
+        { en: { nested: { value: 'A {name}' } }, de: { nested: { value: 'X {name}' } } },
+        { en: { nested: { value: 'B {name}' } }, de: { nested: { value: '? X {name}' } } },
+    ])
+    assert.deepEqual(planReviewAction(bundle, candidate, REVIEW_ACTION.KEEP), {
+        kind: 'write',
+        bundle: { ...before, nested: { ...before.nested, value: 'X {name}' } },
+    })
+    assert.deepEqual(bundle, before)
+    assert.deepEqual(planReviewAction(bundle, candidate, REVIEW_ACTION.EDIT, 'Y {name}'), {
+        kind: 'write',
+        bundle: { ...before, nested: { ...before.nested, value: 'Y {name}' } },
+    })
+    assert.deepEqual(bundle, before)
+})
+
+test('an invalid Edit plan returns the review problems', () => {
+    const bundle = { value: '? X {name}' }
+    const candidate = candidateFor([
+        { en: { value: 'A {name}' }, de: { value: 'X {name}' } },
+        { en: { value: 'B {name}' }, de: bundle },
+    ])
+    const text = 'Y {user}'
+    assert.deepEqual(planReviewAction(bundle, candidate, REVIEW_ACTION.EDIT, text), {
+        kind: 'invalid',
+        problems: reviewEditFindings(candidate, text),
+    })
+    assert.deepEqual(reviewEditFindings(candidate, text), [
+        { code: 'missing-placeholder', names: ['name'] },
+        { code: 'unexpected-placeholder', names: ['user'] },
+    ])
 })
 
 test('Keep and Edit enforce current placeholders and ordinary target syntax', () => {
@@ -1269,6 +1334,14 @@ test('session core accepts an injected writer and scripted actions without stdin
             ...reviewOptions(directory, baseline),
             localeId: 'de',
         })
+        assert.deepEqual(
+            planReviewAction(
+                review.locale.bundle as LocaleBundle,
+                review.candidates[0]!,
+                REVIEW_ACTION.SKIP
+            ),
+            { kind: 'skip' }
+        )
         const stdout = captureStream()
         const counts = await reviewLocaleSession({
             review,

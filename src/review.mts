@@ -9,13 +9,12 @@ import { relative, resolve } from 'node:path'
 import { lexmitConfig } from './config.mts'
 import {
     formatTargetValue,
-    parseTargetValue,
     placeholderContract,
     placeholderDifferences,
     PENDING_PREFIX,
     TARGET_VALUE_KIND,
 } from './runtime.mts'
-import { inspectUnicode } from './diagnostics.mts'
+import { draftProblems, type DraftProblem } from './translation-work.mts'
 import { writeLocaleAtomically } from './files.mts'
 import { createSemanticStyles, detectCliCapabilities, renderPlaceholderText } from './terminal.mts'
 import { isMechanicalSyncDebt } from './current.mts'
@@ -37,6 +36,15 @@ import {
 } from './inspection.mts'
 
 export type Candidate = ReturnType<typeof buildReviewCandidates>[number]
+export type KeepAvailability =
+    | { available: true }
+    | { available: false; reason: 'placeholder-mismatch' }
+    | {
+          available: false
+          reason: 'no-acceptance-diff'
+          remediation: 'sync-and-commit' | 'commit-explicit-marker'
+      }
+
 type Review = ReturnType<typeof prepareI18nReview>
 type ReviewSession = Pick<Review, 'localePath' | 'candidates'> & {
     locale: Pick<Review['locale'], 'id' | 'bundle'>
@@ -130,9 +138,8 @@ export function buildReviewCandidates(
 }
 
 function acceptanceRecordingInstruction(candidate: Candidate) {
-    if (candidate.evidenceIncomplete)
-        return 'First commit an explicit review marker for this key, then review it again.'
-    return 'Run lexmit sync and commit the review marker first.'
+    const remediation = candidate.evidenceIncomplete ? 'commit-explicit-marker' : 'sync-and-commit'
+    return { remediation, instruction: ACCEPTANCE_INSTRUCTIONS[remediation] } as const
 }
 
 // review.test.mts enforces normalized edits and committed marker removal.
@@ -141,43 +148,71 @@ function wouldRecordAcceptance(candidate: Candidate, storedValue: string) {
     return normalize(storedValue) !== normalize(candidate.committedValue)
 }
 
-export function reviewEditProblems(candidate: Candidate, targetText: string) {
-    if (targetText.trim().length === 0) return ['Target text must not be empty.']
+export function keepAvailability(candidate: Candidate): KeepAvailability {
+    if (!candidate.placeholderCompatible)
+        return { available: false, reason: 'placeholder-mismatch' }
+    if (!wouldRecordAcceptance(candidate, candidate.currentTargetText)) {
+        const { remediation } = acceptanceRecordingInstruction(candidate)
+        return { available: false, reason: 'no-acceptance-diff', remediation }
+    }
+    return { available: true }
+}
 
-    let parsed
-    try {
-        parsed = parseTargetValue(targetText)
-    } catch (error) {
-        return [`Invalid workflow marker syntax: ${errorMessage(error)}`]
-    }
-    if (parsed.kind !== TARGET_VALUE_KIND.ACCEPTED) {
-        return ['An edited target must not begin with the reserved "! " or "? " prefix.']
-    }
+export type ReviewProblem =
+    | DraftProblem
+    | { code: 'empty-target' }
+    | { code: 'placeholder-mismatch' }
+    | { code: 'no-acceptance-diff'; remediation: 'sync-and-commit' | 'commit-explicit-marker' }
 
-    const differences = placeholderDifferences(
-        placeholderContract(candidate.currentSourceText),
-        parsed.placeholderContract
-    )
-    const problems = []
-    if (differences.missing.length > 0) {
-        problems.push(`Missing placeholder: ${formatPlaceholderNames(differences.missing)}`)
-    }
-    if (differences.unexpected.length > 0) {
-        problems.push(`Unexpected placeholder: ${formatPlaceholderNames(differences.unexpected)}`)
-    }
-    for (const finding of inspectUnicode(targetText)) {
-        if (finding.severity !== 'error') continue
-        problems.push(
-            `Unsafe Unicode: ${finding.codePoint ?? finding.description}${finding.name ? ` (${finding.name})` : ''}`
-        )
-    }
+// A marker error or a reserved prefix stops the checks, as for a new translation. Otherwise
+// the acceptance check runs too, so every problem with the edit is reported at once.
+export function reviewEditFindings(candidate: Candidate, targetText: string): ReviewProblem[] {
+    if (targetText.trim().length === 0) return [{ code: 'empty-target' }]
+
+    const problems: ReviewProblem[] = draftProblems(candidate.currentSourceText, targetText)
+    const first = problems[0]?.code
+    if (first === 'invalid-marker' || first === 'reserved-prefix') return problems
     if (!wouldRecordAcceptance(candidate, targetText)) {
-        problems.push(
-            'This is canonically identical to the committed value, so Git would record no acceptance. ' +
-                acceptanceRecordingInstruction(candidate)
-        )
+        const { remediation } = acceptanceRecordingInstruction(candidate)
+        problems.push({ code: 'no-acceptance-diff', remediation })
     }
     return problems
+}
+
+const ACCEPTANCE_INSTRUCTIONS = {
+    'commit-explicit-marker':
+        'First commit an explicit review marker for this key, then review it again.',
+    'sync-and-commit': 'Run lexmit sync and commit the review marker first.',
+} as const
+
+function formatReviewProblem(problem: ReviewProblem) {
+    switch (problem.code) {
+        case 'empty-target':
+            return 'Target text must not be empty.'
+        case 'invalid-marker':
+            return `Invalid workflow marker syntax: ${problem.detail}`
+        case 'reserved-prefix':
+            return 'An edited target must not begin with the reserved "! " or "? " prefix.'
+        case 'missing-placeholder':
+            return `Missing placeholder: ${formatPlaceholderNames(problem.names)}`
+        case 'unexpected-placeholder':
+            return `Unexpected placeholder: ${formatPlaceholderNames(problem.names)}`
+        case 'unsafe-unicode': {
+            const { finding } = problem
+            return `Unsafe Unicode: ${finding.codePoint ?? finding.description}${finding.name ? ` (${finding.name})` : ''}`
+        }
+        case 'placeholder-mismatch':
+            return 'Keep is unavailable because the current target has incompatible placeholders'
+        case 'no-acceptance-diff':
+            return (
+                'This is canonically identical to the committed value, so Git would record no acceptance. ' +
+                ACCEPTANCE_INSTRUCTIONS[problem.remediation]
+            )
+    }
+}
+
+export function reviewEditProblems(candidate: Candidate, targetText: string) {
+    return reviewEditFindings(candidate, targetText).map(formatReviewProblem)
 }
 
 export function applyReviewAction(
@@ -189,15 +224,16 @@ export function applyReviewAction(
         return { changed: false, storedValue: `${PENDING_PREFIX}${candidate.currentTargetText}` }
     }
     if (action === REVIEW_ACTION.KEEP) {
-        if (!candidate.placeholderCompatible) {
-            throw new Error(
-                'Keep is unavailable because the current target has incompatible placeholders'
-            )
-        }
-        if (!wouldRecordAcceptance(candidate, candidate.currentTargetText)) {
+        const availability = keepAvailability(candidate)
+        if (!availability.available) {
+            if (availability.reason === 'placeholder-mismatch') {
+                throw new Error(
+                    'Keep is unavailable because the current target has incompatible placeholders'
+                )
+            }
             throw new Error(
                 'Keep is canonically identical to the committed value, so no acceptance could be recorded. ' +
-                    acceptanceRecordingInstruction(candidate)
+                    acceptanceRecordingInstruction(candidate).instruction
             )
         }
         return { changed: true, storedValue: candidate.currentTargetText }
@@ -269,6 +305,39 @@ function replaceTargetLeaf(bundle: LocaleBundle, targetKey: string, storedValue:
     return updated
 }
 
+// Skip returns no value, so a caller has nothing to write back as a "? " marker. Keep and Edit
+// replace exactly one leaf.
+export function planReviewAction(
+    bundle: LocaleBundle,
+    candidate: Candidate,
+    action: (typeof REVIEW_ACTION)[keyof typeof REVIEW_ACTION],
+    text?: string
+):
+    | { kind: 'skip' }
+    | { kind: 'invalid'; problems: ReviewProblem[] }
+    | { kind: 'write'; bundle: LocaleBundle } {
+    if (action === REVIEW_ACTION.SKIP) return { kind: 'skip' }
+    if (action === REVIEW_ACTION.KEEP) {
+        const availability = keepAvailability(candidate)
+        if (!availability.available) {
+            const problem: ReviewProblem =
+                availability.reason === 'placeholder-mismatch'
+                    ? { code: 'placeholder-mismatch' }
+                    : { code: 'no-acceptance-diff', remediation: availability.remediation }
+            return { kind: 'invalid', problems: [problem] }
+        }
+        const updated = replaceTargetLeaf(bundle, candidate.key, candidate.currentTargetText)
+        return { kind: 'write', bundle: updated }
+    }
+    if (action !== REVIEW_ACTION.EDIT) throw new Error(`Unknown review action '${action}'`)
+    if (text === undefined) throw new Error('An Edit action requires target text')
+    // An empty answer at the Edit prompt means Skip, and the same holds for any client.
+    if (text.trim().length === 0) return { kind: 'skip' }
+    const problems = reviewEditFindings(candidate, text)
+    if (problems.length > 0) return { kind: 'invalid', problems }
+    return { kind: 'write', bundle: replaceTargetLeaf(bundle, candidate.key, text) }
+}
+
 export function prepareI18nReview(
     options: HistoryOptions & { localeId: string; i18nDir?: string }
 ) {
@@ -333,16 +402,13 @@ function formatCandidate(
     ].join('\n')
 }
 
-const KEEP_UNRECORDABLE = 'the target is canonically identical to the committed value'
-
-function keepBlockedReason(candidate: Candidate) {
-    if (!candidate.placeholderCompatible) return 'runtime currently uses English'
-    if (!wouldRecordAcceptance(candidate, candidate.currentTargetText)) return KEEP_UNRECORDABLE
-    return undefined
-}
-
 async function promptAction(candidate: Candidate, ask: Ask, stdout: CliOutput) {
-    const blocked = keepBlockedReason(candidate)
+    const availability = keepAvailability(candidate)
+    const blocked = availability.available
+        ? undefined
+        : availability.reason === 'placeholder-mismatch'
+          ? 'runtime currently uses English'
+          : 'the target is canonically identical to the committed value'
     const choices = blocked
         ? `[e] Edit, [s] Skip (Keep unavailable: ${blocked})`
         : '[e] Edit, [k] Keep, [s] Skip'
@@ -352,11 +418,11 @@ async function promptAction(candidate: Candidate, ask: Ask, stdout: CliOutput) {
         if (answer === 'e' || answer === 'edit') return REVIEW_ACTION.EDIT
         if (answer === 's' || answer === 'skip' || answer === '') return REVIEW_ACTION.SKIP
         if (answer === 'k' || answer === 'keep') {
-            if (!blocked) return REVIEW_ACTION.KEEP
+            if (availability.available) return REVIEW_ACTION.KEEP
             stdout.write(
                 `Keep is unavailable because ${blocked}.` +
-                    (blocked === KEEP_UNRECORDABLE
-                        ? ' ' + acceptanceRecordingInstruction(candidate)
+                    (availability.reason === 'no-acceptance-diff'
+                        ? ' ' + acceptanceRecordingInstruction(candidate).instruction
                         : '') +
                     '\n\n'
             )
@@ -382,18 +448,6 @@ async function promptEditedTarget(
             `\nInvalid target:\n  ${problems.join('\n  ')}\n\nEnter the target again, or press Enter to skip:\n`
         )
     }
-}
-
-function saveReviewedValue(
-    review: ReviewSession,
-    bundle: LocaleBundle,
-    candidate: Candidate,
-    storedValue: string,
-    write: ReviewWriter
-) {
-    const updatedBundle = replaceTargetLeaf(bundle, candidate.key, storedValue)
-    write(review.localePath, updatedBundle)
-    return updatedBundle
 }
 
 export async function reviewLocaleSession({
@@ -430,26 +484,26 @@ export async function reviewLocaleSession({
             stdout.write(
                 `${formatCandidate(candidate, index + 1, review.candidates.length, styles)}\n\n`
             )
-            const action = await promptAction(candidate, ask, stdout)
-            if (action === REVIEW_ACTION.SKIP) {
+            let action = await promptAction(candidate, ask, stdout)
+            let editedTarget: string | undefined
+            if (action === REVIEW_ACTION.EDIT) {
+                const answer = await promptEditedTarget(candidate, englishName, ask, stdout)
+                if (answer === null) action = REVIEW_ACTION.SKIP
+                else editedTarget = answer
+            }
+
+            const plan = planReviewAction(bundle, candidate, action, editedTarget)
+            if (plan.kind === 'skip') {
                 counts.skipped += 1
                 stdout.write('\nSkipped\n\n')
                 continue
             }
-
-            let editedTarget: string | undefined
-            if (action === REVIEW_ACTION.EDIT) {
-                const answer = await promptEditedTarget(candidate, englishName, ask, stdout)
-                if (answer === null) {
-                    counts.skipped += 1
-                    stdout.write('\nSkipped\n\n')
-                    continue
-                }
-                editedTarget = answer
+            if (plan.kind === 'invalid') {
+                throw new I18nReviewValidationError(plan.problems.map(formatReviewProblem))
             }
 
-            const result = applyReviewAction(candidate, action, editedTarget)
-            bundle = saveReviewedValue(review, bundle, candidate, result.storedValue, write)
+            write(review.localePath, plan.bundle)
+            bundle = plan.bundle
             counts[action === REVIEW_ACTION.EDIT ? 'edited' : 'kept'] += 1
             stdout.write('\nSaved\n\n')
         }
