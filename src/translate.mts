@@ -1,24 +1,19 @@
 import { errorMessage, withPrompt, type Ask, type CliIO, type CliOutput } from './io.mts'
-import type { LocaleBundle } from './files.mts'
 import type { LocaleIssue, LocaleInspection } from './current.mts'
 import type { Inspection } from './inspection.mts'
 import type { HistoryOptions, HistorySummary } from './history.mts'
 import { existsSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
+import { parseTargetValue, TARGET_VALUE_KIND, UNTRANSLATED_PREFIX } from './runtime.mts'
+import { inspectTranslationBundle, isMechanicalSyncDebt, planFilledLocale } from './current.mts'
 import {
-    parseTargetValue,
-    placeholderContract,
-    placeholderDifferences,
-    TARGET_VALUE_KIND,
-    UNTRANSLATED_PREFIX,
-} from './runtime.mts'
-import {
-    buildOrderedLocale,
-    inspectTranslationBundle,
-    isMechanicalSyncDebt,
-    planFilledLocale,
-} from './current.mts'
-import { inspectUnicode } from './diagnostics.mts'
+    draftProblems,
+    pairDecision,
+    planTranslation,
+    translationUnits,
+    type DraftProblem,
+    type TranslationUnit,
+} from './translation-work.mts'
 import { writeLocaleAtomically } from './files.mts'
 import { buildStatusSummaries } from './summaries.mts'
 import {
@@ -39,9 +34,6 @@ import {
 type Styles = ReturnType<typeof createSemanticStyles>
 type CliOptions = CliIO &
     HistoryOptions & { i18nDir?: string; ask?: Ask; stdin?: NodeJS.ReadableStream }
-type Unit =
-    | { type: 'single'; key: string; position: number; counterpart?: string }
-    | { type: 'pair'; plural: string; single: string; positions: number[] }
 type TranslationContext = {
     ask: Ask
     englishName: string
@@ -383,35 +375,25 @@ function formatSourceText(value: string, styles: Styles) {
         .join('\n')
 }
 
-function formatTranslationProblems(sourceValue: string, localeValue: string) {
-    let targetValue
-    try {
-        targetValue = parseTargetValue(localeValue)
-    } catch (error) {
-        return [`  Invalid workflow marker syntax: ${errorMessage(error)}`]
+function formatDraftProblem(problem: DraftProblem) {
+    switch (problem.code) {
+        case 'invalid-marker':
+            return `  Invalid workflow marker syntax: ${problem.detail}`
+        case 'reserved-prefix':
+            return '  A translation must not begin with the reserved "! " or "? " prefix.'
+        case 'missing-placeholder':
+            return `  Missing placeholder: ${formatPlaceholderNames(problem.names)}`
+        case 'unexpected-placeholder':
+            return `  Unexpected placeholder: ${formatPlaceholderNames(problem.names)}`
+        case 'unsafe-unicode': {
+            const { finding } = problem
+            return `  Unsafe Unicode: ${finding.codePoint ?? finding.description}${finding.name ? ` (${finding.name})` : ''}`
+        }
     }
-    if (targetValue.kind !== TARGET_VALUE_KIND.ACCEPTED) {
-        return ['  A translation must not begin with the reserved "! " or "? " prefix.']
-    }
+}
 
-    const { missing, unexpected } = placeholderDifferences(
-        placeholderContract(sourceValue),
-        targetValue.placeholderContract
-    )
-    const lines = []
-    if (missing.length > 0) {
-        lines.push(`  Missing placeholder: ${formatPlaceholderNames(missing)}`)
-    }
-    if (unexpected.length > 0) {
-        lines.push(`  Unexpected placeholder: ${formatPlaceholderNames(unexpected)}`)
-    }
-    for (const finding of inspectUnicode(localeValue)) {
-        if (finding.severity !== 'error') continue
-        lines.push(
-            `  Unsafe Unicode: ${finding.codePoint ?? finding.description}${finding.name ? ` (${finding.name})` : ''}`
-        )
-    }
-    return lines
+function formatTranslationProblems(sourceValue: string, localeValue: string) {
+    return draftProblems(sourceValue, localeValue).map(formatDraftProblem)
 }
 
 async function promptTranslation({
@@ -446,42 +428,8 @@ async function promptTranslation({
     }
 }
 
-function translationUnits(missingKeys: string[], pairedKeys: [string, string][]): Unit[] {
-    const pairByKey = new Map()
-    for (const [plural, single] of pairedKeys) {
-        pairByKey.set(plural, { plural, single })
-        pairByKey.set(single, { plural, single })
-    }
-
-    const positions = new Map(missingKeys.map((key, index) => [key, index + 1]))
-    const missingKeySet = new Set(missingKeys)
-    const handledPairs = new Set()
-    const units: Unit[] = []
-    for (const key of missingKeys) {
-        const pair = pairByKey.get(key)
-        if (!pair) {
-            units.push({ type: 'single', key, position: positions.get(key)! })
-            continue
-        }
-        if (handledPairs.has(pair.plural)) continue
-
-        handledPairs.add(pair.plural)
-        const bothMissing = missingKeySet.has(pair.plural) && missingKeySet.has(pair.single)
-        if (!bothMissing) {
-            const counterpart = key === pair.plural ? pair.single : pair.plural
-            units.push({ type: 'single', key, position: positions.get(key)!, counterpart })
-            continue
-        }
-        const pairPositions = [positions.get(pair.plural)!, positions.get(pair.single)!].sort(
-            (a, b) => a - b
-        )
-        units.push({ type: 'pair', ...pair, positions: pairPositions })
-    }
-    return units
-}
-
 async function promptPair(
-    unit: Extract<Unit, { type: 'pair' }>,
+    unit: Extract<TranslationUnit, { kind: 'pair' }>,
     context: TranslationContext
 ): Promise<[string, string][] | null> {
     const { ask, englishName, inspection, stdout, styles } = context
@@ -504,11 +452,12 @@ async function promptPair(
             styles,
         })
 
-        if (singular === null && plural === null) return null
-        if (singular !== null && plural !== null) {
+        const decision = pairDecision(singular, plural)
+        if (decision === 'skip') return null
+        if (decision === 'save') {
             return [
-                [unit.single, singular],
-                [unit.plural, plural],
+                [unit.single, singular!],
+                [unit.plural, plural!],
             ]
         }
 
@@ -519,12 +468,12 @@ async function promptPair(
 }
 
 async function promptUnit(
-    unit: Unit,
+    unit: TranslationUnit,
     context: TranslationContext
 ): Promise<[string, string][] | null> {
     const { ask, englishName, inspection, stdout, styles } = context
-    if (unit.type === 'pair') {
-        const [first, second] = unit.positions
+    if (unit.kind === 'pair') {
+        const [first, second] = Object.values(unit.positions).sort((a, b) => a - b)
         stdout.write(
             `[${first}-${second}/${context.totalMissing}] ${unit.single} / ${unit.plural}\n\n`
         )
@@ -605,21 +554,13 @@ async function translateLocaleSession({
             continue
         }
 
-        const translated = { ...current.strings }
-        for (const [key, value] of completed) translated[key] = value
-        const ordered = buildOrderedLocale(inspection.sourceBundle as LocaleBundle, translated)
-        const candidate = inspectTranslationBundle(
-            locale.id,
-            ordered,
-            inspection.sourceStrings,
-            inspection.sourceKeys
-        )
-        if (candidate.errors.length > 0) {
-            throw new Error(validationErrors(candidate))
-        }
+        const plan = planTranslation(inspection, current, unit, Object.fromEntries(completed))
+        if (plan.kind === 'rejected') throw new Error(validationErrors(plan))
+        // The prompts validated every answer, so anything other than a write is a bug.
+        if (plan.kind !== 'write') throw new Error(`Unexpected translation plan '${plan.kind}'`)
 
-        writeLocaleAtomically(localePath, ordered)
-        current = candidate
+        writeLocaleAtomically(localePath, plan.bundle)
+        current = plan.next
         saved += 1
         stdout.write('\nSaved\n\n')
     }
