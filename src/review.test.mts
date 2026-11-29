@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { writeLocaleAtomically, type LocaleBundle } from './files.mts'
 import {
@@ -476,6 +477,283 @@ test('multi-entry session saves Keep and Edit incrementally while Skip remains P
             second: 'Neu {name}',
             third: '? Z',
         })
+    })
+})
+
+async function captureReviewTranscript(directory: string, baseline: string, answers: string[]) {
+    const stdout = captureStream()
+    const stderr = captureStream()
+    const stdin = Readable.from(
+        (async function* () {
+            for (const answer of answers) {
+                await setImmediate()
+                yield `${answer}\n`
+            }
+            await setImmediate()
+        })()
+    )
+    const cwd = process.cwd()
+    const noColor = process.env.NO_COLOR
+    process.chdir(directory)
+    process.env.NO_COLOR = '1'
+    try {
+        const status = await runI18nReview(['de'], {
+            ...reviewOptions(directory, baseline),
+            stdin,
+            stdout: stdout.stream,
+            stderr: stderr.stream,
+        })
+        assert.equal(status, 0, stderr.value() + stdout.value())
+        assert.equal(stderr.value(), '')
+        return stdout.value()
+    } finally {
+        process.chdir(cwd)
+        if (noColor === undefined) delete process.env.NO_COLOR
+        else process.env.NO_COLOR = noColor
+    }
+}
+
+test('review session transcript is unchanged for blocked Keep, Keep, Edit, and Skip', async () => {
+    await withRepository(async (directory) => {
+        const baseline = commitLocales(
+            directory,
+            {
+                en: {
+                    incompatible: 'Hello {name}',
+                    uncommitted: 'Hello',
+                    keep: 'Morning',
+                    edit: 'Goodbye {name}',
+                    skip: 'Thanks',
+                },
+                de: {
+                    incompatible: 'Hallo {name}',
+                    uncommitted: 'Hallo',
+                    keep: 'Morgen',
+                    edit: 'Tschüss {name}',
+                    skip: 'Danke',
+                },
+            },
+            'baseline'
+        )
+        commitLocales(
+            directory,
+            {
+                en: {
+                    incompatible: 'Hello {user}',
+                    uncommitted: 'Welcome',
+                    keep: 'Good morning',
+                    edit: 'See you {name}',
+                    skip: 'Thank you',
+                },
+                de: {
+                    incompatible: '? Hallo {name}',
+                    uncommitted: 'Hallo',
+                    keep: '? Morgen',
+                    edit: '? Tschüss {name}',
+                    skip: '? Danke',
+                },
+            },
+            'source change'
+        )
+        writeLocales(directory, { de: { ...readLocale(directory, 'de'), uncommitted: '? Hallo' } })
+
+        const transcript = await captureReviewTranscript(directory, baseline, [
+            'k',
+            's',
+            'k',
+            's',
+            'k',
+            'e',
+            'Bis bald',
+            'Bis bald {name}',
+            's',
+        ])
+        assert.equal(
+            transcript,
+            `Deutsch (de): 5 review-pending translation(s)
+Path: ${join(LOCALE_DIR, 'de.json')}
+
+Review actions record your decision; they do not prove linguistic correctness.
+Press Ctrl+C to cancel.
+
+[1/5] incompatible
+
+English at last accepted checkpoint:
+  Hello {name}
+
+Current English:
+  Hello {user}
+
+Current target:
+  Hallo {name}
+
+Placeholder status: incompatible (runtime uses English)
+
+[e] Edit, [s] Skip (Keep unavailable: runtime currently uses English)
+> Keep is unavailable because runtime currently uses English.
+
+[e] Edit, [s] Skip (Keep unavailable: runtime currently uses English)
+>\x20
+Skipped
+
+[2/5] uncommitted
+
+English at last accepted checkpoint:
+  Hello
+
+Current English:
+  Welcome
+
+Current target:
+  Hallo
+
+Placeholder status: compatible
+
+[e] Edit, [s] Skip (Keep unavailable: the target is canonically identical to the committed value)
+> Keep is unavailable because the target is canonically identical to the committed value. Run lexmit sync and commit the review marker first.
+
+[e] Edit, [s] Skip (Keep unavailable: the target is canonically identical to the committed value)
+>\x20
+Skipped
+
+[3/5] keep
+
+English at last accepted checkpoint:
+  Morning
+
+Current English:
+  Good morning
+
+Current target:
+  Morgen
+
+Placeholder status: compatible
+
+[e] Edit, [k] Keep, [s] Skip
+>\x20
+Saved
+
+[4/5] edit
+
+English at last accepted checkpoint:
+  Goodbye {name}
+
+Current English:
+  See you {name}
+
+Current target:
+  Tschüss {name}
+
+Placeholder status: compatible
+
+[e] Edit, [k] Keep, [s] Skip
+>\x20
+New German target (Enter to skip):
+>\x20
+Invalid target:
+  Missing placeholder: {name}
+
+Enter the target again, or press Enter to skip:
+>\x20
+Saved
+
+[5/5] skip
+
+English at last accepted checkpoint:
+  Thanks
+
+Current English:
+  Thank you
+
+Current target:
+  Danke
+
+Placeholder status: compatible
+
+[e] Edit, [k] Keep, [s] Skip
+>\x20
+Skipped
+
+Review complete: 1 edited, 1 kept.
+Saved: 2
+Skipped: 3
+Remaining: 0
+`
+        )
+        assert.deepEqual(
+            readFileSync(join(directory, LOCALE_DIR, 'de.json')),
+            Buffer.from(`{
+    "incompatible": "? Hallo {name}",
+    "uncommitted": "? Hallo",
+    "keep": "Morgen",
+    "edit": "Bis bald {name}",
+    "skip": "? Danke"
+}
+`)
+        )
+    })
+})
+
+test('review session transcript is unchanged for a Keep blocked by a malformed historical target', async () => {
+    await withRepository(async (directory) => {
+        const baseline = commitLocales(
+            directory,
+            { en: { value: 'Hello' }, de: { value: 'Hallo' } },
+            'baseline'
+        )
+        const localePath = join(directory, LOCALE_DIR, 'de.json')
+        writeFileSync(localePath, '{')
+        git(directory, ['add', `${LOCALE_DIR}/de.json`])
+        git(directory, ['commit', '-q', '-m', 'malformed target'])
+        commitLocales(
+            directory,
+            { en: { value: 'Welcome' }, de: { value: 'Hallo' } },
+            'repair target'
+        )
+        writeLocales(directory, { de: { value: '? Hallo' } })
+
+        const transcript = await captureReviewTranscript(directory, baseline, ['k', 's'])
+        assert.equal(
+            transcript,
+            `Deutsch (de): 1 review-pending translation(s)
+Path: ${join(LOCALE_DIR, 'de.json')}
+
+Review actions record your decision; they do not prove linguistic correctness.
+Press Ctrl+C to cancel.
+
+[1/1] value
+
+English at last accepted checkpoint:
+  Hello
+
+Current English:
+  Welcome
+
+Current target:
+  Hallo
+
+Placeholder status: compatible
+
+[e] Edit, [s] Skip (Keep unavailable: the target is canonically identical to the committed value)
+> Keep is unavailable because the target is canonically identical to the committed value. First commit an explicit review marker for this key, then review it again.
+
+[e] Edit, [s] Skip (Keep unavailable: the target is canonically identical to the committed value)
+>\x20
+Skipped
+
+Review complete: 0 edited, 0 kept.
+Saved: 0
+Skipped: 1
+Remaining: 0
+`
+        )
+        assert.deepEqual(
+            readFileSync(localePath),
+            Buffer.from(`{
+    "value": "? Hallo"
+}
+`)
+        )
     })
 })
 

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 import { FIXTURE_LAYOUT } from './fixtures/layout.mts'
 import { formatMissingReport, inspectLocales, runCheckI18n, runI18nCli } from './translate.mts'
 import {
@@ -903,6 +904,326 @@ test('translate preserves existing values and restores English key order', async
         }
     )
 })
+
+const transcriptPairSource = { mods: { count: '{count} mods', countSingle: '{count} mod' } }
+
+for (const { name, source, answers, transcript, localeBytes, status = 0, error = '' } of [
+    {
+        name: 'a single key',
+        source: { greeting: 'Hello' },
+        answers: ['Hallo'],
+        transcript: `Deutsch (de)
+Path: de.json
+
+0/1 translated - 1 missing
+Marker reminder: ! means translate this; no prefix means accepted translation.
+
+Press Ctrl+C to cancel.
+
+[1/1] greeting
+
+English source:
+  Hello
+
+German translation (Enter to skip):
+>\x20
+Saved
+
+
+Deutsch (de)
+
+1/1 translated - 100%
+0 missing keys
+Saved: 1
+Skipped: 0
+Remaining: 0
+Progress already written remains saved.
+
+Locale is valid
+`,
+        localeBytes: `{
+    "greeting": "Hallo"
+}
+`,
+    },
+    {
+        name: 'a completed pair',
+        source: transcriptPairSource,
+        answers: ['{count} Mod', '{count} Mods'],
+        transcript: `Deutsch (de)
+Path: de.json
+
+0/2 translated - 2 missing
+Marker reminder: ! means translate this; no prefix means accepted translation.
+
+Press Ctrl+C to cancel.
+
+[1-2/2] mods.countSingle / mods.count
+
+Singular English source:
+  {count} mod
+
+German singular translation (Enter to skip):
+>\x20
+Plural English source:
+  {count} mods
+
+German plural translation (Enter to skip):
+>\x20
+Saved
+
+
+Deutsch (de)
+
+2/2 translated - 100%
+0 missing keys
+Saved: 1
+Skipped: 0
+Remaining: 0
+Progress already written remains saved.
+
+Locale is valid
+`,
+        localeBytes: `{
+    "mods": {
+        "count": "{count} Mods",
+        "countSingle": "{count} Mod"
+    }
+}
+`,
+    },
+    {
+        name: 'a pair retried after one empty answer',
+        source: transcriptPairSource,
+        answers: ['{count} Entwurf', '', '{count} Mod', '{count} Mods'],
+        transcript: `Deutsch (de)
+Path: de.json
+
+0/2 translated - 2 missing
+Marker reminder: ! means translate this; no prefix means accepted translation.
+
+Press Ctrl+C to cancel.
+
+[1-2/2] mods.countSingle / mods.count
+
+Singular English source:
+  {count} mod
+
+German singular translation (Enter to skip):
+>\x20
+Plural English source:
+  {count} mods
+
+German plural translation (Enter to skip):
+>\x20
+Singular/plural translations must be completed together.
+
+Re-enter both translations or skip both.
+
+Singular English source:
+  {count} mod
+
+German singular translation (Enter to skip):
+>\x20
+Plural English source:
+  {count} mods
+
+German plural translation (Enter to skip):
+>\x20
+Saved
+
+
+Deutsch (de)
+
+2/2 translated - 100%
+0 missing keys
+Saved: 1
+Skipped: 0
+Remaining: 0
+Progress already written remains saved.
+
+Locale is valid
+`,
+        localeBytes: `{
+    "mods": {
+        "count": "{count} Mods",
+        "countSingle": "{count} Mod"
+    }
+}
+`,
+    },
+    {
+        name: 'a skipped pair',
+        source: transcriptPairSource,
+        answers: ['', ''],
+        transcript: `Deutsch (de)
+Path: de.json
+
+0/2 translated - 2 missing
+Marker reminder: ! means translate this; no prefix means accepted translation.
+
+Press Ctrl+C to cancel.
+
+[1-2/2] mods.countSingle / mods.count
+
+Singular English source:
+  {count} mod
+
+German singular translation (Enter to skip):
+>\x20
+Plural English source:
+  {count} mods
+
+German plural translation (Enter to skip):
+>\x20
+
+Deutsch (de)
+
+0/2 translated - 0%
+2 missing keys
+Saved: 0
+Skipped: 1
+Remaining: 2
+Progress already written remains saved.
+
+Locale is valid
+`,
+        localeBytes: `{}
+`,
+    },
+    {
+        name: 'invalid drafts',
+        source: { launch: { game: 'Launch {game}' } },
+        answers: [
+            'Spiel starten',
+            '? Spiel {game} starten',
+            'Spiel {game}\u0000 starten',
+            'Spiel {game} starten',
+        ],
+        transcript: `Deutsch (de)
+Path: de.json
+
+0/1 translated - 1 missing
+Marker reminder: ! means translate this; no prefix means accepted translation.
+
+Press Ctrl+C to cancel.
+
+[1/1] launch.game
+
+English source:
+  Launch {game}
+
+German translation (Enter to skip):
+>\x20
+Invalid translation:
+  Missing placeholder: {game}
+
+Enter the translation again, or press Enter to skip:
+>\x20
+Invalid translation:
+  A translation must not begin with the reserved "! " or "? " prefix.
+
+Enter the translation again, or press Enter to skip:
+>\x20
+Invalid translation:
+  Unsafe Unicode: U+0000 (NUL)
+
+Enter the translation again, or press Enter to skip:
+>\x20
+Saved
+
+
+Deutsch (de)
+
+1/1 translated - 100%
+0 missing keys
+Saved: 1
+Skipped: 0
+Remaining: 0
+Progress already written remains saved.
+
+Locale is valid
+`,
+        localeBytes: `{
+    "launch": {
+        "game": "Spiel {game} starten"
+    }
+}
+`,
+    },
+    {
+        name: 'input ending after a save',
+        source: { common: { first: 'First', second: 'Second' } },
+        answers: ['Erste'],
+        status: 1,
+        transcript: `Deutsch (de)
+Path: de.json
+
+0/2 translated - 2 missing
+Marker reminder: ! means translate this; no prefix means accepted translation.
+
+Press Ctrl+C to cancel.
+
+[1/2] common.first
+
+English source:
+  First
+
+German translation (Enter to skip):
+>\x20
+Saved
+
+[2/2] common.second
+
+English source:
+  Second
+
+German translation (Enter to skip):
+>\x20\r\n`,
+        localeBytes: `{
+    "common": {
+        "first": "Erste"
+    }
+}
+`,
+        error: 'lexmit translate: Input ended before the session finished. Progress already written remains saved.\n',
+    },
+]) {
+    test(`translate session transcript is unchanged for ${name}`, async () => {
+        await withLocalesAsync({ 'en.json': source, 'de.json': {} }, async (directory) => {
+            const stdout = captureStream()
+            const stderr = captureStream()
+            const stdin = Readable.from(
+                (async function* () {
+                    for (const answer of answers) {
+                        await setImmediate()
+                        yield `${answer}\n`
+                    }
+                    await setImmediate()
+                })()
+            )
+            const cwd = process.cwd()
+            process.chdir(directory)
+            try {
+                assert.equal(
+                    await runI18nCli(['--translate', 'de'], {
+                        i18nDir: directory,
+                        stdin,
+                        stdout: stdout.stream,
+                        stderr: stderr.stream,
+                        env: { NO_COLOR: '1' },
+                    }),
+                    status
+                )
+                assert.equal(stdout.value(), transcript)
+                assert.equal(stderr.value(), error)
+                assert.deepEqual(readFileSync(join(directory, 'de.json')), Buffer.from(localeBytes))
+            } finally {
+                process.chdir(cwd)
+            }
+        })
+    })
+}
 
 test('input ending mid-translation stops with saved progress instead of hanging', async () => {
     await withLocalesAsync(
