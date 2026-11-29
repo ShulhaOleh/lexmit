@@ -488,3 +488,24 @@ test('init works from a subfolder and in a repository with no commits yet', asyn
         rmSync(cwd, { recursive: true, force: true })
     }
 })
+
+test('an earlier config commit is named correctly under a UTF-16 log encoding', async () => {
+    await withRepo(BASIC, async (cwd) => {
+        writeFileSync(
+            join(cwd, CONFIG_FILE),
+            json({ localeDir: 'locales', contributorsFile: 'credits.json' })
+        )
+        git(cwd, ['add', '-A'])
+        git(cwd, ['commit', '-q', '-m', 'adopt'])
+        git(cwd, ['rm', '-q', CONFIG_FILE])
+        git(cwd, ['commit', '-q', '-m', 'drop'])
+        const earlier = git(cwd, ['log', '--format=%h', '-1', '--', CONFIG_FILE])
+        git(cwd, ['config', 'i18n.logOutputEncoding', 'UTF-16LE'])
+        const result = await init(cwd, ['--no-prompt', '--dry-run'])
+        assert.equal(result.status, 0, result.stderr)
+        assert.ok(
+            result.stdout.includes(`${CONFIG_FILE} existed before (${earlier}).`),
+            result.stdout
+        )
+    })
+})

@@ -38,12 +38,39 @@ export class GitBlobDecodeError extends Error {
     }
 }
 
+// User and repository config can change the output lexmit parses: a log encoding changes the
+// bytes of a commit id, and following renames changes which commit the config lookup selects.
+// Lazy fetch in a partial clone would turn a missing object into a network request instead of
+// an error. The settings go through the environment, so the command line and its error
+// messages stay as they are. They come after any GIT_CONFIG_COUNT entries already set, and
+// after GIT_CONFIG_PARAMETERS, which git -c passes to hooks and outranks GIT_CONFIG_COUNT.
+const GIT_CONFIG = [
+    ['i18n.logOutputEncoding', 'UTF-8'],
+    ['log.showSignature', 'false'],
+    ['log.follow', 'false'],
+] as const
+
+export function gitEnv(env: NodeJS.ProcessEnv = process.env) {
+    const count = Number(env.GIT_CONFIG_COUNT)
+    const start = Number.isInteger(count) && count > 0 ? count : 0
+    const config: Record<string, string> = { GIT_CONFIG_COUNT: String(start + GIT_CONFIG.length) }
+    GIT_CONFIG.forEach(([key, value], index) => {
+        config[`GIT_CONFIG_KEY_${start + index}`] = key
+        config[`GIT_CONFIG_VALUE_${start + index}`] = value
+    })
+    if (env.GIT_CONFIG_PARAMETERS) {
+        const overrides = GIT_CONFIG.map(([key, value]) => `'${key}=${value}'`).join(' ')
+        config.GIT_CONFIG_PARAMETERS = `${env.GIT_CONFIG_PARAMETERS} ${overrides}`
+    }
+    return { ...env, ...config, GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1' }
+}
+
 export function createGitRunner(cwd: string): GitRunner {
     return function run(args, { input, expectedExitCodes = [] } = {}) {
         try {
             const stdout = execFileSync('git', args, {
                 cwd,
-                env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' },
+                env: gitEnv(),
                 input,
                 maxBuffer: MAX_GIT_OUTPUT_BYTES,
                 stdio: ['pipe', 'pipe', 'pipe'],

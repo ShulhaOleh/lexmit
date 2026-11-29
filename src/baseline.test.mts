@@ -458,3 +458,42 @@ test('the derived baseline is looked up once per process', () => {
         assert.equal(adapter.counters.gitCalls, calls)
     })
 })
+
+test('the derived baseline ignores a UTF-16 log output encoding', () => {
+    withRepo((dir) => {
+        writeLocales(dir, VALID)
+        writeConfig(dir)
+        const adopting = commit(dir, 'adopt')
+        git(dir, ['config', 'i18n.logOutputEncoding', 'UTF-16LE'])
+        assert.equal(derived(dir), adopting)
+    })
+})
+
+test('the derived baseline ignores log.follow', () => {
+    withRepo((dir) => {
+        writeLocales(dir, VALID)
+        writeFileSync(join(dir, 'settings.json'), JSON.stringify(LAYOUT, null, 4))
+        commit(dir, 'unrelated settings')
+        git(dir, ['mv', 'settings.json', CONFIG_FILE])
+        const adopting = commit(dir, 'adopt by rename')
+        git(dir, ['config', 'log.follow', 'true'])
+        assert.equal(derived(dir), adopting)
+    })
+})
+
+test('the derived baseline ignores a log encoding passed down by git -c', () => {
+    withRepo((dir) => {
+        writeLocales(dir, VALID)
+        writeConfig(dir)
+        const adopting = commit(dir, 'adopt')
+        // git -c passes its settings to hooks this way, and they outrank GIT_CONFIG_COUNT.
+        const inherited = process.env.GIT_CONFIG_PARAMETERS
+        process.env.GIT_CONFIG_PARAMETERS = "'i18n.logOutputEncoding=UTF-16LE'"
+        try {
+            assert.equal(derived(dir), adopting)
+        } finally {
+            if (inherited === undefined) delete process.env.GIT_CONFIG_PARAMETERS
+            else process.env.GIT_CONFIG_PARAMETERS = inherited
+        }
+    })
+})
