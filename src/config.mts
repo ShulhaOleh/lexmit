@@ -159,6 +159,12 @@ export function lexmitConfig() {
     return current
 }
 
+// A long-running process clears this before each request, so an edit to lexmit.config.json
+// takes effect without a restart.
+export function clearConfigCache() {
+    current = undefined
+}
+
 /** The status table's layout, or undefined when the config turns the table off. */
 export function presentationLayout(
     config: Pick<LexmitConfig, 'readme' | 'statusAssetDir' | 'localeDir' | 'translationGuide'>

@@ -814,6 +814,65 @@ async function runSessionWithInput(
     )
 }
 
+type TranslationPreflight =
+    | { ok: true; inspection: Inspection; locale: LocaleInspection; localePath: string }
+    | {
+          ok: false
+          code:
+              | 'invalid-locale-id'
+              | 'source-locale'
+              | 'locale-not-found'
+              | 'inspection-failed'
+              | 'source-invalid'
+              | 'locale-invalid'
+          message: string
+          exitCode: 1 | 2
+          issues?: LocaleIssue[]
+      }
+
+// A target that fails to parse shows every key as missing, so a save after it would overwrite
+// the file. lexmit translate refuses a locale with structural issues before asking anything,
+// and so does every other caller of this function.
+export function translationPreflight(localeId: string, i18nDir: string): TranslationPreflight {
+    try {
+        validateLocaleId(localeId)
+    } catch (error) {
+        const message = `lexmit translate: ${errorMessage(error)}`
+        return { ok: false, code: 'invalid-locale-id', message, exitCode: 2 }
+    }
+
+    if (localeId === SOURCE_LOCALE) {
+        const message = `Locale '${SOURCE_LOCALE}' is the English source and is not translated here.`
+        return { ok: false, code: 'source-locale', message, exitCode: 2 }
+    }
+
+    const localePath = resolve(i18nDir, `${localeId}.json`)
+    if (!existsSync(localePath)) {
+        const message = `Locale '${localeId}' does not exist.\n\nCreate it with:\n  lexmit create ${localeId}`
+        return { ok: false, code: 'locale-not-found', message, exitCode: 1 }
+    }
+
+    let inspection
+    try {
+        inspection = inspectLocales(i18nDir)
+    } catch (error) {
+        const message = `lexmit translate: ${errorMessage(error)}`
+        return { ok: false, code: 'inspection-failed', message, exitCode: 1 }
+    }
+    if (inspection.sourceErrors.length > 0) {
+        const message = validationErrors({ errors: inspection.sourceErrors })
+        const issues = inspection.sourceIssues
+        return { ok: false, code: 'source-invalid', message, exitCode: 1, issues }
+    }
+
+    const locale = translationLocale(inspection, localeId)
+    if (locale.issues.length > 0) {
+        const message = formatLocaleReport(inspection, locale.id)
+        return { ok: false, code: 'locale-invalid', message, exitCode: 1, issues: locale.issues }
+    }
+    return { ok: true, inspection, locale, localePath }
+}
+
 async function runInteractiveI18n(
     localeId: string,
     {
@@ -825,45 +884,12 @@ async function runInteractiveI18n(
         env = process.env,
     }: CliOptions = {}
 ) {
-    try {
-        validateLocaleId(localeId)
-    } catch (error) {
-        stderr.write(`lexmit translate: ${errorMessage(error)}\n`)
-        return 2
+    const preflight = translationPreflight(localeId, i18nDir)
+    if (!preflight.ok) {
+        stderr.write(`${preflight.message}\n`)
+        return preflight.exitCode
     }
-
-    if (localeId === SOURCE_LOCALE) {
-        stderr.write(
-            `Locale '${SOURCE_LOCALE}' is the English source and is not translated here.\n`
-        )
-        return 2
-    }
-
-    const localePath = resolve(i18nDir, `${localeId}.json`)
-    if (!existsSync(localePath)) {
-        stderr.write(
-            `Locale '${localeId}' does not exist.\n\nCreate it with:\n  lexmit create ${localeId}\n`
-        )
-        return 1
-    }
-
-    let inspection
-    try {
-        inspection = inspectLocales(i18nDir)
-    } catch (error) {
-        stderr.write(`lexmit translate: ${errorMessage(error)}\n`)
-        return 1
-    }
-    if (inspection.sourceErrors.length > 0) {
-        stderr.write(`${validationErrors({ errors: inspection.sourceErrors })}\n`)
-        return 1
-    }
-
-    const locale = translationLocale(inspection, localeId)
-    if (locale.issues.length > 0) {
-        stderr.write(`${formatLocaleReport(inspection, locale.id)}\n`)
-        return 1
-    }
+    const { inspection, locale, localePath } = preflight
 
     try {
         await runSessionWithInput(

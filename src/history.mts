@@ -437,6 +437,12 @@ function assertHistoryAvailable(git: HistoryGit, baseline: string, revision: str
 
 const derivedBaselines = new Map<string, string>()
 
+// The cache is keyed by revision name, so a long-running process clears it before each
+// request. A rebase or a new commit can move what HEAD names.
+export function clearDerivedBaselines() {
+    derivedBaselines.clear()
+}
+
 // The baseline is where the project adopted lexmit. A commit id written into the config does
 // not survive squash or rebase merges, which replace the adopting commit, but the commit that
 // added the config is found again after any merge strategy. An explicit id still wins.

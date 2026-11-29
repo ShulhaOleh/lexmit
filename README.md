@@ -158,6 +158,7 @@ that no longer corresponds to a locale. Other files in `legend` are left alone.
 | `lexmit verify --staged`      | The same check for staged files, for a pre-commit hook  |
 | `lexmit presentation --check` | Check that the README table and images are current      |
 | `lexmit presentation --write` | Write the README table and images                       |
+| `lexmit serve --stdio`        | JSON interface on stdin/stdout for translator apps      |
 
 ## Terminal output
 

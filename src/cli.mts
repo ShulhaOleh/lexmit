@@ -27,6 +27,7 @@ const COMMANDS: Record<string, Command> = {
     translate: translatorCommand('--translate'),
     review: translatorCommand('--review'),
     sync: translatorCommand('--sync'),
+    serve: async (args) => (await import('./serve.mts')).runServe(args),
     verify: runI18nEnforcement,
     presentation: runI18nPresentationLifecycle,
     readme: runReadmeCommand,

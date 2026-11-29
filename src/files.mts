@@ -24,7 +24,13 @@ export function localeIndent(filePath: string) {
 
 // fs and crypto are called through their module objects so files.test.mts can replace
 // single methods. Named imports bind at load time and would keep the real functions.
-export function writeSerializedFileAtomically(filePath: string, serialized: string): boolean {
+// beforeReplace runs after the temporary file is written and right before the rename. If it
+// throws, the temporary file is removed and the target is left as it is.
+export function writeSerializedFileAtomically(
+    filePath: string,
+    serialized: string,
+    beforeReplace?: () => void
+): boolean {
     if (fs.existsSync(filePath) && fs.readFileSync(filePath, 'utf8') === serialized) return false
 
     const temporaryPath = resolve(
@@ -33,6 +39,22 @@ export function writeSerializedFileAtomically(filePath: string, serialized: stri
     )
     fs.writeFileSync(temporaryPath, serialized, { encoding: 'utf8', flag: 'wx' })
 
+    if (beforeReplace) {
+        try {
+            beforeReplace()
+        } catch (error) {
+            try {
+                fs.unlinkSync(temporaryPath)
+            } catch (cleanupError) {
+                throw new AggregateError(
+                    [error, cleanupError],
+                    `Refused to replace '${filePath}' and failed to remove temporary file '${temporaryPath}'`,
+                    { cause: error }
+                )
+            }
+            throw error
+        }
+    }
     try {
         fs.renameSync(temporaryPath, filePath)
     } catch (error) {

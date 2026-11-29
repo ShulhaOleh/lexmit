@@ -1,0 +1,431 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import fs, {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+    type PathOrFileDescriptor,
+} from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { handleLine } from './serve.mts'
+
+const CLI = fileURLToPath(new URL('./cli.mts', import.meta.url))
+const CONFIG = { localeDir: 'locales', contributorsFile: 'contributors.json' }
+
+function git(cwd: string, args: string[]) {
+    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim()
+}
+
+function writeJson(path: string, value: unknown) {
+    writeFileSync(path, `${JSON.stringify(value, null, 4)}\n`)
+}
+
+function writeLocale(cwd: string, id: string, value: unknown) {
+    writeJson(join(cwd, 'locales', `${id}.json`), value)
+}
+
+function readLocale(cwd: string, id: string) {
+    return readFileSync(join(cwd, 'locales', `${id}.json`), 'utf8')
+}
+
+function commit(cwd: string, message: string) {
+    git(cwd, ['add', '-A'])
+    git(cwd, ['commit', '-q', '-m', message])
+}
+
+function withRepo(
+    en: Record<string, string>,
+    de: Record<string, string>,
+    run: (cwd: string) => Promise<void>
+) {
+    const cwd = mkdtempSync(join(tmpdir(), 'lexmit-serve-'))
+    git(cwd, ['init', '-q', '-b', 'main'])
+    git(cwd, ['config', 'user.name', 'Serve Test'])
+    git(cwd, ['config', 'user.email', 'serve@example.test'])
+    git(cwd, ['config', 'commit.gpgsign', 'false'])
+    git(cwd, ['config', 'core.autocrlf', 'false'])
+    mkdirSync(join(cwd, 'locales'))
+    writeLocale(cwd, 'en', en)
+    writeLocale(cwd, 'de', de)
+    writeJson(join(cwd, 'lexmit.config.json'), CONFIG)
+    commit(cwd, 'adopt')
+    return run(cwd).finally(() => {
+        // A failed assertion skips close(), so any server still running is stopped here.
+        for (const child of children) child.kill()
+        children.clear()
+        rmSync(cwd, { recursive: true, force: true })
+    })
+}
+
+const children = new Set<ReturnType<typeof spawn>>()
+
+// One server process for the whole test, so successive requests go to the same running process.
+function startServer(cwd: string, command = [process.execPath, CLI]) {
+    const child = spawn(command[0]!, [...command.slice(1), 'serve', '--stdio'], { cwd })
+    children.add(child)
+    const responses = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+    let next = 0
+    return {
+        async send(method: string, params: Record<string, unknown> = {}) {
+            const id = String((next += 1))
+            child.stdin.write(`${JSON.stringify({ v: 1, id, method, params })}\n`)
+            return this.receive(id)
+        },
+        async raw(line: string) {
+            child.stdin.write(`${line}\n`)
+            return this.receive(undefined)
+        },
+        async receive(id: string | undefined) {
+            const { value, done } = await responses.next()
+            assert.equal(done, false, 'the server closed stdout')
+            const response = JSON.parse(value)
+            if (id !== undefined) assert.equal(response.id, id)
+            return response
+        },
+        async close() {
+            child.stdin.end()
+            const code = await new Promise((done) => child.on('close', done))
+            assert.equal(code, 0)
+        },
+    }
+}
+
+test('serve without --stdio prints its usage and exits 2', () => {
+    const result = spawnSync(process.execPath, [CLI, 'serve'], { encoding: 'utf8' })
+    assert.equal(result.status, 2)
+    assert.equal(result.stdout, '')
+    assert.equal(result.stderr, 'Usage: lexmit serve --stdio\n')
+})
+
+test('bad requests get errors and the server keeps going', async () => {
+    await withRepo({ title: 'Mods' }, {}, async (cwd) => {
+        const server = startServer(cwd)
+        const notJson = await server.raw('not json')
+        assert.deepEqual([notJson.id, notJson.error.code], [null, 'invalid-request'])
+        const version = await server.raw('{"v":2,"id":"x","method":"translate.list"}')
+        assert.deepEqual([version.id, version.error.code], ['x', 'unsupported-version'])
+        assert.equal((await server.send('nope')).error.code, 'unknown-method')
+        assert.equal((await server.send('toString')).error.code, 'unknown-method')
+        const method = await server.raw('{"v":1,"id":"m","method":5}')
+        assert.deepEqual([method.id, method.error.code], ['m', 'invalid-request'])
+        mkdirSync(join(cwd, 'locales', 'fr.json'))
+        const folder = await server.send('translate.list', { locale: 'fr' })
+        assert.equal(folder.error.code, 'locale-invalid')
+        assert.equal(folder.error.details.issues[0].type, 'invalid-json')
+        rmSync(join(cwd, 'locales', 'fr.json'), { recursive: true })
+        const path = await server.send('translate.list', { locale: '../x' })
+        assert.equal(path.error.code, 'invalid-locale-id')
+        assert.equal((await server.send('translate.list', {})).error.code, 'invalid-request')
+        assert.equal(
+            (await server.send('translate.list', { locale: 'en' })).error.code,
+            'source-locale'
+        )
+        const listed = await server.send('translate.list', { locale: 'de' })
+        assert.deepEqual(
+            listed.result.entries.map((entry: { keys: string[] }) => entry.keys),
+            [['title']]
+        )
+        await server.close()
+    })
+})
+
+test('translate returns placeholder problems as data and saves a pair only with both forms', async () => {
+    const en = { title: 'Mods for {game}', count: '{count} mods', countSingle: 'One mod' }
+    await withRepo(en, {}, async (cwd) => {
+        const server = startServer(cwd)
+        const listed = (await server.send('translate.list', { locale: 'de' })).result
+        assert.deepEqual(listed.entries[1], {
+            kind: 'pair',
+            keys: ['countSingle', 'count'],
+            positions: { countSingle: 3, count: 2 },
+            source: { countSingle: 'One mod', count: '{count} mods' },
+            placeholders: { countSingle: [], count: ['count'] },
+        })
+
+        const invalid = await server.send('translate.validate', {
+            locale: 'de',
+            drafts: [{ key: 'title', text: 'Mods' }],
+        })
+        assert.deepEqual(invalid.result, {
+            kind: 'invalid',
+            problems: [{ key: 'title', problem: { code: 'missing-placeholder', names: ['game'] } }],
+        })
+        const half = await server.send('translate.save', {
+            locale: 'de',
+            snapshot: listed.snapshot,
+            drafts: [{ key: 'count', text: '{count} Mods' }],
+        })
+        assert.deepEqual(
+            [half.result.kind, half.result.missing],
+            ['pair-incomplete', 'countSingle']
+        )
+        assert.equal(half.result.snapshot, listed.snapshot)
+        const neither = await server.send('translate.save', {
+            locale: 'de',
+            snapshot: listed.snapshot,
+            drafts: [
+                { key: 'count', text: '' },
+                { key: 'countSingle', text: ' ' },
+            ],
+        })
+        assert.deepEqual(neither.result, { kind: 'skip', snapshot: listed.snapshot })
+        assert.equal(readLocale(cwd, 'de'), '{}\n')
+
+        // Unicode positions are UTF-16 offsets into the draft: the emoji takes two.
+        const unicode = await server.send('translate.validate', {
+            locale: 'de',
+            drafts: [{ key: 'title', text: '\u{1F600}\u0007 Mods für {game}' }],
+        })
+        assert.equal(unicode.result.problems[0].problem.finding.position, 2)
+
+        const saved = await server.send('translate.save', {
+            locale: 'de',
+            snapshot: listed.snapshot,
+            drafts: [
+                { key: 'count', text: '{count} Mods' },
+                { key: 'countSingle', text: 'Ein Mod' },
+            ],
+        })
+        assert.deepEqual(saved.result.kind, 'saved')
+        assert.notEqual(saved.result.snapshot, listed.snapshot)
+        assert.deepEqual(JSON.parse(readLocale(cwd, 'de')), {
+            count: '{count} Mods',
+            countSingle: 'Ein Mod',
+        })
+        const after = (await server.send('translate.list', { locale: 'de' })).result
+        assert.deepEqual(
+            after.entries.map((entry: { keys: string[] }) => entry.keys),
+            [['title']]
+        )
+        await server.close()
+    })
+})
+
+test('review refuses a Keep that leaves Git no change, accepts it once the marker is committed, and Skip writes nothing', async () => {
+    await withRepo(
+        { a: 'Hello', b: 'Bye {name}' },
+        { a: 'Hallo', b: 'Tschüss {name}' },
+        async (cwd) => {
+            writeLocale(cwd, 'en', { a: 'Hello there', b: 'See you {name}' })
+            commit(cwd, 'change English')
+            const server = startServer(cwd)
+            const blocked = (await server.send('review.list', { locale: 'de' })).result
+            assert.deepEqual(blocked.entries[0].keep, {
+                available: false,
+                reason: 'no-acceptance-diff',
+                remediation: 'sync-and-commit',
+            })
+            assert.equal(blocked.entries[0].lastAcceptedSource, 'Hello')
+            const untouched = readLocale(cwd, 'de')
+            const refused = await server.send('review.save', {
+                locale: 'de',
+                snapshot: blocked.snapshot,
+                key: 'a',
+                action: 'keep',
+            })
+            assert.deepEqual(refused.result.problems, [
+                { code: 'no-acceptance-diff', remediation: 'sync-and-commit' },
+            ])
+            assert.equal(readLocale(cwd, 'de'), untouched)
+
+            execFileSync(process.execPath, [CLI, 'sync'], { cwd, stdio: 'pipe' })
+            commit(cwd, 'review markers')
+            const listed = (await server.send('review.list', { locale: 'de' })).result
+            assert.deepEqual(listed.entries[0].keep, { available: true })
+
+            const before = readLocale(cwd, 'de')
+            const skipped = await server.send('review.save', {
+                locale: 'de',
+                snapshot: listed.snapshot,
+                key: 'a',
+                action: 'skip',
+            })
+            assert.equal(skipped.result.kind, 'skipped')
+            assert.equal(skipped.result.snapshot, listed.snapshot)
+            assert.equal(readLocale(cwd, 'de'), before)
+
+            const kept = await server.send('review.save', {
+                locale: 'de',
+                snapshot: listed.snapshot,
+                key: 'a',
+                action: 'keep',
+            })
+            assert.equal(kept.result.kind, 'saved')
+            const invalid = await server.send('review.validate', {
+                locale: 'de',
+                key: 'b',
+                action: 'edit',
+                text: 'Bis bald',
+            })
+            assert.deepEqual(invalid.result.problems, [
+                { code: 'missing-placeholder', names: ['name'] },
+            ])
+            const edited = await server.send('review.save', {
+                locale: 'de',
+                snapshot: kept.result.snapshot,
+                key: 'b',
+                action: 'edit',
+                text: 'Bis bald {name}',
+            })
+            assert.equal(edited.result.kind, 'saved')
+            assert.deepEqual(JSON.parse(readLocale(cwd, 'de')), {
+                a: 'Hallo',
+                b: 'Bis bald {name}',
+            })
+            await server.close()
+        }
+    )
+})
+
+test('a stale save is refused after any change to English, the locale, the config or HEAD', async () => {
+    await withRepo({ title: 'Mods', other: 'Other' }, {}, async (cwd) => {
+        const server = startServer(cwd)
+        const changes = [
+            () => writeLocale(cwd, 'en', { title: 'Mods', other: 'Others' }),
+            () => writeLocale(cwd, 'de', { other: 'Andere' }),
+            () => writeJson(join(cwd, 'lexmit.config.json'), { ...CONFIG, maintainers: [] }),
+            () => commit(cwd, 'move HEAD'),
+            () => rmSync(join(cwd, 'lexmit.config.json')),
+        ]
+        for (const change of changes) {
+            const { snapshot } = (await server.send('translate.list', { locale: 'de' })).result
+            change()
+            // The refused save keeps any edit made to the locale in between.
+            const before = readLocale(cwd, 'de')
+            const refused = await server.send('translate.save', {
+                locale: 'de',
+                snapshot,
+                drafts: [{ key: 'title', text: 'Mods' }],
+            })
+            assert.equal(refused.error.code, 'snapshot-stale')
+            assert.equal(readLocale(cwd, 'de'), before)
+        }
+        await server.close()
+    })
+})
+
+test('review.list follows a replaced adopting commit without a restart', async () => {
+    await withRepo({ a: 'Hello' }, { a: 'Hallo' }, async (cwd) => {
+        const server = startServer(cwd)
+        assert.deepEqual((await server.send('review.list', { locale: 'de' })).result.entries, [])
+
+        // Replace the history: the config is now added by a different commit.
+        git(cwd, ['checkout', '-q', '--orphan', 'other'])
+        commit(cwd, 'adopt again')
+        writeLocale(cwd, 'en', { a: 'Hello there' })
+        commit(cwd, 'change English')
+        const listed = (await server.send('review.list', { locale: 'de' })).result
+        assert.deepEqual(
+            listed.entries.map((entry: { key: string }) => entry.key),
+            ['a']
+        )
+        await server.close()
+    })
+})
+
+const bun = spawnSync('bun', ['--version'], { encoding: 'utf8' })
+test(
+    'the compiled binary serves JSON and runs one-shot commands',
+    { skip: bun.status !== 0 },
+    async () => {
+        await withRepo({ title: 'Mods' }, {}, async (cwd) => {
+            const binary = join(mkdtempSync(join(tmpdir(), 'lexmit-binary-')), 'lexmit')
+            try {
+                execFileSync('bun', ['build', '--compile', CLI, '--outfile', binary], {
+                    stdio: 'pipe',
+                })
+                const server = startServer(cwd, [binary])
+                const listed = await server.send('translate.list', { locale: 'de' })
+                assert.equal(listed.result.entries.length, 1)
+                await server.close()
+                const status = execFileSync(binary, ['status'], { cwd, encoding: 'utf8' })
+                assert.match(status, /Deutsch \(de\)/u)
+                const check = spawnSync(binary, ['check'], { cwd, encoding: 'utf8' })
+                assert.equal(check.status, 0, check.stderr)
+                assert.match(check.stdout, /de: 0\/1/u)
+            } finally {
+                rmSync(join(binary, '..'), { recursive: true, force: true })
+            }
+        })
+    }
+)
+
+// These run the server in this process, so a hook in fs can change a file at the exact moment
+// between two steps of a save.
+function sendInProcess(cwd: string, method: string, params: Record<string, unknown>) {
+    return handleLine(cwd, JSON.stringify({ v: 1, id: '1', method, params })) as {
+        result?: { snapshot: string; kind?: string }
+        error?: { code: string }
+    }
+}
+
+test('an edit that lands after the temp file is written is not overwritten', async () => {
+    await withRepo({ title: 'Mods', other: 'Other' }, {}, async (cwd) => {
+        const de = join(cwd, 'locales', 'de.json')
+        const { snapshot } = sendInProcess(cwd, 'translate.list', { locale: 'de' }).result!
+        const write = fs.writeFileSync
+        fs.writeFileSync = ((path: PathOrFileDescriptor, ...rest: unknown[]) => {
+            ;(write as (...args: unknown[]) => void)(path, ...rest)
+            if (String(path).endsWith('.tmp')) write(de, '{\n    "other": "Andere"\n}\n')
+        }) as typeof fs.writeFileSync
+        let response
+        try {
+            response = sendInProcess(cwd, 'translate.save', {
+                locale: 'de',
+                snapshot,
+                drafts: [{ key: 'title', text: 'Mods' }],
+            })
+        } finally {
+            fs.writeFileSync = write
+        }
+        assert.equal(response.error?.code, 'snapshot-stale')
+        assert.equal(readLocale(cwd, 'de'), '{\n    "other": "Andere"\n}\n')
+        assert.deepEqual(
+            readdirSync(join(cwd, 'locales')).filter((name) => name.endsWith('.tmp')),
+            []
+        )
+    })
+})
+
+// Bun does not rebind named node:fs imports after syncBuiltinESMExports, so the hook can't
+// reach the config reads there. Node runs this test.
+const rebindsBuiltins = process.versions.bun === undefined
+test(
+    'a config deleted after the save check is reported as stale',
+    { skip: !rebindsBuiltins },
+    async () => {
+        await withRepo({ title: 'Mods' }, {}, async (cwd) => {
+            const { snapshot } = sendInProcess(cwd, 'translate.list', { locale: 'de' }).result!
+            // The save reads the config twice for its check, then again to plan.
+            const config = join(cwd, 'lexmit.config.json')
+            const read = fs.readFileSync
+            let reads = 0
+            fs.readFileSync = ((path: PathOrFileDescriptor, ...rest: unknown[]) => {
+                if (String(path) === config && ++reads === 3) rmSync(config)
+                return (read as (...args: unknown[]) => unknown)(path, ...rest)
+            }) as typeof fs.readFileSync
+            syncBuiltinESMExports()
+            let response
+            try {
+                response = sendInProcess(cwd, 'translate.save', {
+                    locale: 'de',
+                    snapshot,
+                    drafts: [{ key: 'title', text: 'Mods' }],
+                })
+            } finally {
+                fs.readFileSync = read
+                syncBuiltinESMExports()
+            }
+            assert.equal(reads, 3)
+            assert.equal(response.error?.code, 'snapshot-stale')
+        })
+    }
+)
