@@ -4,6 +4,17 @@ import { basename, dirname, resolve } from 'node:path'
 
 export type LocaleBundle = { [key: string]: string | LocaleBundle }
 
+// Assigning JSON key '__proto__' on a plain object calls its inherited setter. It ignores strings
+// and sets the prototype to an object or null. It adds no own property for JSON.stringify to write.
+export function setOwn<T>(target: Record<string, T>, key: string, value: T) {
+    Object.defineProperty(target, key, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+    })
+}
+
 const DEFAULT_INDENT = '    '
 
 export function serializeLocale(locale: LocaleBundle, indent = DEFAULT_INDENT): string {

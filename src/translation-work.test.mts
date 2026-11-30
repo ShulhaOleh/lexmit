@@ -120,3 +120,30 @@ test('planning reports invalid drafts per key and refuses keys outside the unit'
     const constructorUnit: TranslationUnit = { kind: 'single', key: 'constructor', position: 1 }
     assert.deepEqual(planTranslation(inspection, locale, constructorUnit, {}), { kind: 'skip' })
 })
+
+test('a __proto__ key is translated and kept like any other key', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lexmit-translation-work-'))
+    try {
+        writeFileSync(join(dir, 'en.json'), '{"__proto__":"Proto","a":"Apple"}')
+        const planned = (de: string, drafts: Record<string, string>) => {
+            writeFileSync(join(dir, 'de.json'), de)
+            const inspection = inspectLocales(dir, 'de')
+            const locale = inspection.locales[0]!
+            const unit = translationUnits(locale.missingKeys, inspection.pairedKeys)[0]!
+            const plan = planTranslation(inspection, locale, unit, drafts)
+            assert.equal(plan.kind, 'write')
+            return plan.kind === 'write' ? JSON.stringify(plan.bundle) : ''
+        }
+        // A computed key creates the property, which a literal __proto__ key would not.
+        assert.equal(
+            planned('{"a":"Apfel"}', { ['__proto__']: 'Prototyp' }),
+            '{"__proto__":"Prototyp","a":"Apfel"}'
+        )
+        assert.equal(
+            planned('{"__proto__":"Prototyp"}', { a: 'Apfel' }),
+            '{"__proto__":"Prototyp","a":"Apfel"}'
+        )
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})

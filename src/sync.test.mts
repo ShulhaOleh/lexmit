@@ -348,6 +348,22 @@ test('English nesting and order determine serialized target structure', () => {
     })
 })
 
+test('a __proto__ key is planned like any other key, at the top level and nested', () => {
+    // A JavaScript object literal would set the prototype instead, so these come from JSON.
+    const plan = planFor(
+        JSON.parse(`[
+            { "en": { "__proto__": "A", "group": { "__proto__": "B" }, "other": "C" },
+              "de": { "__proto__": "X", "group": { "__proto__": "Y" } } },
+            { "en": { "__proto__": "A2", "group": { "__proto__": "B" }, "other": "C" },
+              "de": { "__proto__": "X", "group": { "__proto__": "Y" } } }
+        ]`)
+    )
+    assert.equal(
+        JSON.stringify(localePlan(plan).bundle),
+        '{"__proto__":"? X","group":{"__proto__":"Y"},"other":"! C"}'
+    )
+})
+
 test('marker insertion and removal preserve target payload bytes', () => {
     const target = '  Gru\u0308n\n{name}  '
     const inserted = planFor([
@@ -364,6 +380,25 @@ test('marker insertion and removal preserve target payload bytes', () => {
         { en: { value: 'A {name}' }, de: { value: `${PENDING_PREFIX}${target}` } },
     ])
     assert.equal(localePlan(cleared).bundle.value, target)
+})
+
+test('sync writes a __proto__ key back to the file', () => {
+    withRepository((directory) => {
+        const write = (id: string, text: string) =>
+            writeFileSync(join(directory, LOCALE_DIR, `${id}.json`), text)
+        write('en', '{"__proto__":"A","a":"B"}')
+        write('de', '{"__proto__":"X","a":"Y"}')
+        git(directory, ['add', '-A'])
+        git(directory, ['commit', '-q', '-m', 'baseline'])
+        const baseline = git(directory, ['rev-parse', 'HEAD'])
+        write('en', '{"__proto__":"A2","a":"B"}')
+        git(directory, ['commit', '-q', '-am', 'change English'])
+        synchronizeI18n(syncOptions(directory, baseline))
+        assert.equal(
+            readFileSync(join(directory, LOCALE_DIR, 'de.json'), 'utf8'),
+            '{\n    "__proto__": "? X",\n    "a": "Y"\n}\n'
+        )
+    })
 })
 
 test('one sync invocation processes every discovered target locale', () => {

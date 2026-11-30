@@ -1,4 +1,4 @@
-import type { LocaleBundle } from './files.mts'
+import { setOwn, type LocaleBundle } from './files.mts'
 import type { LocaleInspection } from './current.mts'
 import type { Inspection } from './inspection.mts'
 import { buildOrderedLocale, inspectTranslationBundle } from './current.mts'
@@ -155,7 +155,7 @@ export function planTranslation(
     }
 
     const translated = { ...current.strings }
-    for (const key of keys) translated[key] = given(key)!
+    for (const key of keys) setOwn(translated, key, given(key)!)
     const bundle = buildOrderedLocale(inspection.sourceBundle as LocaleBundle, translated)
     const next = inspectTranslationBundle(
         current.id,

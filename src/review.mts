@@ -15,7 +15,7 @@ import {
     TARGET_VALUE_KIND,
 } from './runtime.mts'
 import { draftProblems, type DraftProblem } from './translation-work.mts'
-import { writeLocaleAtomically } from './files.mts'
+import { setOwn, writeLocaleAtomically } from './files.mts'
 import { createSemanticStyles, detectCliCapabilities, renderPlaceholderText } from './terminal.mts'
 import { isMechanicalSyncDebt } from './current.mts'
 import {
@@ -289,11 +289,11 @@ function replaceTargetLeaf(bundle: LocaleBundle, targetKey: string, storedValue:
             const path = prefix ? `${prefix}.${key}` : key
             if (typeof child === 'string') {
                 const matchesTarget = path === targetKey
-                result[key] = matchesTarget ? storedValue : child
+                setOwn<string | LocaleBundle>(result, key, matchesTarget ? storedValue : child)
                 if (matchesTarget) replacements += 1
                 continue
             }
-            result[key] = replace(child, path)
+            setOwn<string | LocaleBundle>(result, key, replace(child, path))
         }
         return result
     }

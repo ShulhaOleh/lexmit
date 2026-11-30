@@ -359,6 +359,38 @@ test('Keep and Edit plans replace one leaf without mutating the input bundle', (
     assert.deepEqual(bundle, before)
 })
 
+test('Keep and Edit plans keep a __proto__ leaf, and can review one', () => {
+    // A JavaScript object literal would set the prototype instead, so these come from JSON.
+    const reviewed = (revisions: string, key: string) => {
+        const parsed = JSON.parse(revisions) as Revision[]
+        const candidate = buildReviewCandidates(semanticHistory(parsed), 'de').find(
+            (item) => item.key === key
+        )
+        assert.ok(candidate, `no review candidate for ${key}`)
+        const bundle = parsed.at(-1)!.de!
+        const keep = planReviewAction(bundle, candidate, REVIEW_ACTION.KEEP)
+        const edit = planReviewAction(bundle, candidate, REVIEW_ACTION.EDIT, 'Z')
+        assert.ok(keep.kind === 'write' && edit.kind === 'write')
+        return [JSON.stringify(keep.bundle), JSON.stringify(edit.bundle)]
+    }
+    assert.deepEqual(
+        reviewed(
+            `[{ "en": { "__proto__": "P", "value": "A" }, "de": { "__proto__": "X", "value": "Y" } },
+              { "en": { "__proto__": "P2", "value": "A" }, "de": { "__proto__": "? X", "value": "Y" } }]`,
+            '__proto__'
+        ),
+        ['{"__proto__":"X","value":"Y"}', '{"__proto__":"Z","value":"Y"}']
+    )
+    assert.deepEqual(
+        reviewed(
+            `[{ "en": { "__proto__": "P", "value": "A" }, "de": { "__proto__": "X", "value": "Y" } },
+              { "en": { "__proto__": "P", "value": "B" }, "de": { "__proto__": "X", "value": "? Y" } }]`,
+            'value'
+        ),
+        ['{"__proto__":"X","value":"Y"}', '{"__proto__":"X","value":"Z"}']
+    )
+})
+
 test('an invalid Edit plan returns the review problems', () => {
     const bundle = { value: '? X {name}' }
     const candidate = candidateFor([
