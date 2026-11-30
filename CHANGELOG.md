@@ -20,6 +20,7 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 - readme and statusAssetDir are now optional, so the status table can be turned off.
 - translationGuide is now optional.
+- check and verify reject locale files with duplicate keys or dotted/nested clashes.
 
 ### Fixed
 
@@ -27,6 +28,10 @@ GitHub Release notes, so entries are written for someone upgrading.
 - Fixed presentation commands failing before the bot wrote translator credits.
 - Fixed the bot failing when the folder for contributorsFile did not exist.
 - Fixed the baseline lookup failing under some Git log settings.
+- Fixed translate and review losing \_\_proto\_\_ translations and sync failing on them.
+- Fixed verify and verify --staged crashing on key pairs like nav and nav.home.
+- Fixed verify --synchronized passing when some dotted keys lacked a review marker.
+- Fixed review showing the locale path with backslashes on Windows.
 
 ## 0.2.0
 
