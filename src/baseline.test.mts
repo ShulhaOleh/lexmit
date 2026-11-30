@@ -481,6 +481,21 @@ test('the derived baseline ignores log.follow', () => {
     })
 })
 
+test('the derived baseline ignores log.showRoot=false when the config is in the root commit', () => {
+    withRepo((dir) => {
+        writeLocales(dir, VALID)
+        writeConfig(dir)
+        const adopting = commit(dir, 'adopt in the root commit')
+        writeLocales(dir, { ...VALID, en: { key: 'Hi' } })
+        commit(dir, 'change English')
+        git(dir, ['config', 'log.showRoot', 'false'])
+        assert.equal(git(dir, ['rev-list', '--max-parents=0', 'HEAD']), adopting)
+        assert.equal(derived(dir), adopting)
+        const result = verify(dir)
+        assert.equal(result.status, 0, result.stderr)
+    })
+})
+
 test('the derived baseline ignores a log encoding passed down by git -c', () => {
     withRepo((dir) => {
         writeLocales(dir, VALID)

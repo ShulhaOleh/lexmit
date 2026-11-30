@@ -38,8 +38,9 @@ export class GitBlobDecodeError extends Error {
     }
 }
 
-// User and repository config can change the output lexmit parses: a log encoding changes the
-// bytes of a commit id, and following renames changes which commit the config lookup selects.
+// i18n.logOutputEncoding can change commit ID bytes.
+// log.follow can change which commit the config lookup picks. log.showRoot=false hides the
+// root commit's diff, so the lookup misses a config added in the first commit.
 // Lazy fetch in a partial clone would turn a missing object into a network request instead of
 // an error. The settings go through the environment, so the command line and its error
 // messages stay as they are. They come after any GIT_CONFIG_COUNT entries already set, and
@@ -48,6 +49,7 @@ const GIT_CONFIG = [
     ['i18n.logOutputEncoding', 'UTF-8'],
     ['log.showSignature', 'false'],
     ['log.follow', 'false'],
+    ['log.showRoot', 'true'],
 ] as const
 
 export function gitEnv(env: NodeJS.ProcessEnv = process.env) {
