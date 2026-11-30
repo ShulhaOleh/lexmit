@@ -3,7 +3,7 @@ import type { LocaleBundle } from './files.mts'
 import type { HistoryAnalysis, HistoryGit } from './history.mts'
 import type { HistoryEvent, HistorySnapshot } from './history-events.mts'
 import type { SyncPlan, SyncOperation } from './sync.mts'
-import { serializeLocale } from './files.mts'
+import { serializeLocale, setOwn } from './files.mts'
 import { formatTargetValue, TARGET_VALUE_KIND } from './runtime.mts'
 import { HISTORY_EVENT } from './history-events.mts'
 import { CONFIG_FILE, lexmitConfig, loadConfig } from './config.mts'
@@ -39,26 +39,19 @@ type EnforcementResult = {
 }
 type WorkflowItem = { locale?: string; key: string }
 
-function setPath(root: LocaleBundle, dottedKey: string, value: string) {
-    const parts = dottedKey.split('.')
-    let cursor = root
-    for (const part of parts.slice(0, -1)) {
-        cursor[part] ??= {}
-        cursor = cursor[part] as LocaleBundle
-    }
-    cursor[parts.at(-1)!] = value
-}
-
+// The bundles stay flat, one property per flattened key. Splitting keys on dots would try to
+// add a child to the string at "a" for "a.b". It would follow "constructor.x" into the
+// inherited constructor. Both sides of comparePlan are built the same way.
 function snapshotBundles(snapshot: HistorySnapshot) {
     const sourceBundle: LocaleBundle = {}
-    for (const [key, value] of snapshot.source) setPath(sourceBundle, key, value)
+    for (const [key, value] of snapshot.source) setOwn(sourceBundle, key, value)
 
     const locales = new Map<string, LocaleBundle>()
     for (const [localeId, locale] of snapshot.locales) {
         const bundle: LocaleBundle = {}
         for (const [key, value] of locale.targets) {
             const stored = formatTargetValue(value)
-            if (stored !== undefined) setPath(bundle, key, stored)
+            if (stored !== undefined) setOwn(bundle, key, stored)
         }
         locales.set(localeId, bundle)
     }

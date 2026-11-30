@@ -109,6 +109,25 @@ test('a fresh repository gets a config and README markers, and the result passes
     })
 })
 
+test('a key next to a dotted child can be adopted', async () => {
+    await withRepo(
+        {
+            ...BASIC,
+            'locales/en.json': json({ nav: 'Menu', 'nav.home': 'Home' }),
+            'locales/de.json': json({ nav: 'Menü', 'nav.home': 'Start' }),
+        },
+        async (cwd) => {
+            const result = await init(cwd, ['--no-prompt'])
+            assert.equal(result.status, 0, result.stderr)
+            assert.match(result.stdout, /2 translated strings will start as Accepted/u)
+            git(cwd, ['add', '-A'])
+            const staged = checkStagedI18n({ cwd, localeDir: 'locales' })
+            assert.equal(staged.pass, true)
+            assert.equal(staged.skipped, false)
+        }
+    )
+})
+
 test('running init again changes nothing', async () => {
     await withRepo(BASIC, async (cwd) => {
         assert.equal((await init(cwd, ['--no-prompt'])).status, 0)

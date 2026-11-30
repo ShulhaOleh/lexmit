@@ -14,6 +14,7 @@ import {
 import { createGitAdapter } from './git.mts'
 import { HISTORY_EVENT } from './history-events.mts'
 import { analyzeStaged, stagedSnapshot } from './history.mts'
+import { synchronizeI18n } from './sync.mts'
 
 // Whether the bot has caught up is asked of the staged index the same way the semantic gate
 // reads it, so the two gates never disagree about which tree they are judging.
@@ -396,6 +397,94 @@ test('ordering drift fails even when semantic operations are empty', async () =>
         assert.equal(result.operations[0]!.kind, 'serialization-drift')
     })
 })
+
+test('ordering drift between dotted keys that look numeric fails', async () => {
+    await withFixture(({ cwd, baseline }) => {
+        writeFileSync(join(cwd, 'i18n', 'en.json'), '{"a.2":"A","a.1":"B"}')
+        writeFileSync(join(cwd, 'i18n', 'de.json'), '{"a.1":"Y","a.2":"X"}')
+        const result = checkI18nSnapshot({ cwd, baseline, localeDir: 'i18n' })
+        assert.equal(result.pass, false)
+        assert.equal(result.operations[0]!.kind, 'serialization-drift')
+    })
+})
+
+// Each English file is committed with a matching German file, then the English value for the
+// key under test changes. The comparison uses flattened keys and must handle each shape
+// without crashing, dropping a key, or accessing the objects named by a key's first segment.
+const FLAT_KEY_SHAPES = [
+    { name: 'a key and a dotted child', en: { a: 'Apple', 'a.b': 'Banana' }, key: 'a.b' },
+    { name: 'a dotted child before its parent', en: { 'a.b': 'Banana', a: 'Apple' }, key: 'a.b' },
+    { name: 'a key and a deeper child', en: { a: 'Apple', 'a.b.c': 'Banana' }, key: 'a.b.c' },
+    { name: 'empty segments', en: { 'a..b': 'Banana', 'a.': 'Y', '.a': 'Z' }, key: 'a..b' },
+    {
+        name: 'inherited names',
+        en: { 'constructor.x': 'Banana', 'toString.y': 'Y' },
+        key: 'constructor.x',
+    },
+    {
+        name: 'a read-only inherited name',
+        en: { 'constructor.name': 'Banana' },
+        key: 'constructor.name',
+    },
+    { name: 'a __proto__ path', en: { '__proto__.p': 'Banana', a: 'A' }, key: '__proto__.p' },
+    // A JavaScript object literal would set the prototype, so this one comes from JSON.
+    {
+        name: 'a __proto__ leaf',
+        en: JSON.parse('{"__proto__":"Banana","a":"A"}'),
+        key: '__proto__',
+    },
+]
+
+for (const shape of FLAT_KEY_SHAPES) {
+    test(`verify handles flattened keys with ${shape.name}`, () => {
+        const cwd = mkdtempSync(join(tmpdir(), 'lexmit-i18n-flat-keys-'))
+        try {
+            git(cwd, ['init', '-q'])
+            git(cwd, ['config', 'user.name', 'Flat Keys'])
+            git(cwd, ['config', 'user.email', 'flat-keys@example.test'])
+            git(cwd, ['config', 'commit.gpgsign', 'false'])
+            git(cwd, ['config', 'core.autocrlf', 'false'])
+            const localeDir = join(cwd, 'i18n')
+            mkdirSync(localeDir)
+            const english = JSON.stringify(shape.en)
+            writeFileSync(join(localeDir, 'en.json'), english)
+            writeFileSync(join(localeDir, 'de.json'), english.replace('"Banana"', '"Banane"'))
+            git(cwd, ['add', '.'])
+            git(cwd, ['commit', '-qm', 'baseline'])
+            const baseline = git(cwd, ['rev-parse', 'HEAD'])
+            const options = { cwd, baseline, localeDir: 'i18n' }
+            const errors: string[] = []
+            const run = (args: string[]) =>
+                runI18nEnforcement(args, {
+                    ...options,
+                    stdout: { write() {} },
+                    stderr: { write: (text: string) => errors.push(text) },
+                })
+
+            assert.equal(run([]), 0, errors.join(''))
+            assert.equal(run(['--synchronized']), 0, errors.join(''))
+
+            writeFileSync(join(localeDir, 'en.json'), english.replace('"Banana"', '"Bananas"'))
+            git(cwd, ['add', 'i18n/en.json'])
+            assert.equal(run(['--staged']), 0, errors.join(''))
+            git(cwd, ['commit', '-qm', 'change English'])
+            assert.equal(run([]), 0, errors.join(''))
+            const stale = checkI18nSnapshot(options)
+            assert.equal(stale.pass, false)
+            assert.deepEqual(stale.operations, [
+                { locale: 'de', key: shape.key, kind: 'review-requested' },
+            ])
+
+            synchronizeI18n({ ...options, i18nDir: localeDir })
+            git(cwd, ['commit', '-qam', 'sync'])
+            assert.equal(run(['--synchronized']), 0, errors.join(''))
+            assert.equal(Object.hasOwn(Object.prototype, 'p'), false)
+            assert.equal(Object.hasOwn(Object, 'x'), false)
+        } finally {
+            rmSync(cwd, { recursive: true, force: true })
+        }
+    })
+}
 
 test('malformed markers fail before producing a pass result', async () => {
     await withFixture(({ cwd, baseline }) => {
