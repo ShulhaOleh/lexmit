@@ -71,6 +71,24 @@ A Review whose placeholders no longer match English can still be reviewed. Only 
 unavailable there, because keeping text the runtime already replaces with English would accept a
 translation nobody can see.
 
+### A Keep on a branch
+
+Replay reads first-parent history and pairs each acceptance with the English at the commit
+that records it. A merge accepts a Keep from a branch only if it removes the `? ` marker
+compared with its first parent (the base branch). If English changed again on the base branch,
+the merge can accept the translation for English the translator never saw. That can happen with
+a merge commit, a squash merge or a rebase merge. First-parent history doesn't show that the
+Keep was for older English. If the base branch already removed the marker before English
+changed again, the merged target is identical to the base branch's. The merge records no
+acceptance, and the key stays Review.
+
+Before merging the feature branch, merge the base branch into it. The merge records the newer
+English as its own change, so the key is Review again on the branch and `lexmit review` lists it.
+A rebase replays the Keep on top of the newer English, so the translation counts as accepted.
+After merging in the base branch, the target is still unmarked. Run `lexmit sync` and commit the
+`? ` marker to make Keep available. Run `lexmit review` again and choose Keep or Edit. Commit that
+decision on the feature branch before merging it back.
+
 ## Why history replay tolerates stale scaffolds
 
 Between an English commit and the bot's next run, locale files may still contain scaffolds that
