@@ -4,6 +4,7 @@ import { parseTargetValue, TARGET_VALUE_KIND, type TargetValue } from './runtime
 import { CONFIG_FILE, lexmitConfig, loadConfig } from './config.mts'
 import { createGitAdapter, GitBlobDecodeError } from './git.mts'
 import { errorMessage } from './io.mts'
+import { findKeyConflict } from './json-keys.mts'
 import {
     acceptedPairExists,
     analyzeTransition,
@@ -285,11 +286,15 @@ function createBundleCache(counters: { bundleParses: number }) {
     }
 }
 
+// Only working-tree and index snapshots enable checkKeys. With it on, buildSnapshot throws on
+// duplicate or colliding keys. History replay leaves it off so a commit with a key conflict
+// still replays and a later commit can fix it.
 function buildSnapshot(
     revision: string,
     blobPaths: Map<string, string>,
     contents: ReadonlyMap<string, string | GitBlobDecodeError>,
-    cache: ReturnType<typeof createBundleCache>
+    cache: ReturnType<typeof createBundleCache>,
+    { checkKeys = false } = {}
 ): HistorySnapshot {
     const snapshot: HistorySnapshot = {
         revision,
@@ -322,6 +327,8 @@ function buildSnapshot(
             })
             continue
         }
+        const conflict = checkKeys && typeof text === 'string' ? findKeyConflict(text) : undefined
+        if (conflict) throw new I18nHistoryDataError(`${path}: ${conflict.message}`)
         const flat = cache.flat(id, parsed.value, localeId + '.json@' + revision)
         if (localeId === SOURCE_LOCALE) {
             for (const [key, value] of Object.entries(flat)) snapshot.source.set(key, value)
@@ -695,7 +702,9 @@ export function workingTreeSnapshot(
             throw new I18nHistoryDataError('Invalid UTF-8 locale file at ' + path, { cause: error })
         }
     }
-    return assertReadableSnapshot(buildSnapshot('working-tree', blobPaths, contents, cache))
+    return assertReadableSnapshot(
+        buildSnapshot('working-tree', blobPaths, contents, cache, { checkKeys: true })
+    )
 }
 
 export function stagedSnapshot(
@@ -714,7 +723,9 @@ export function stagedSnapshot(
     const counters = { bundleParses: 0 }
     const cache = createBundleCache(counters)
     const contents = git.readBlobs([...new Set(localeEntries.values())])
-    return assertReadableSnapshot(buildSnapshot('staged', localeEntries, contents, cache))
+    return assertReadableSnapshot(
+        buildSnapshot('staged', localeEntries, contents, cache, { checkKeys: true })
+    )
 }
 
 // Committed history through HEAD plus one candidate tree, evaluated as a single further

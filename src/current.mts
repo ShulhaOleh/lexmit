@@ -27,6 +27,7 @@ export type LocaleIssue = IssueContext &
               localeValue?: unknown
           }
         | { type: 'unknown-key'; key: string; localeValue: string }
+        | { type: 'duplicate-key' | 'key-collision'; key: string; detail: string }
         | { type: 'stale-scaffold'; key: string; sourceValue: string; localeValue: string }
         | {
               type: 'placeholder' | 'pending-placeholder'

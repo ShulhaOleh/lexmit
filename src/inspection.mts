@@ -9,18 +9,36 @@ import {
     type LocaleInspection,
 } from './current.mts'
 import { errorMessage } from './io.mts'
+import { findKeyConflict, type KeyConflict } from './json-keys.mts'
 
 export { localeEnglishName, localeNativeName } from './runtime.mts'
 
 export const SOURCE_LOCALE = 'en'
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
+class KeyConflictError extends Error {
+    readonly conflict: KeyConflict
+
+    constructor(conflict: KeyConflict, message: string) {
+        super(message)
+        this.conflict = conflict
+    }
+}
+
 function parseBundle(path: string, localeId: string): unknown {
+    let text
+    let value
     try {
-        return JSON.parse(UTF8_DECODER.decode(readFileSync(path)))
+        text = UTF8_DECODER.decode(readFileSync(path))
+        value = JSON.parse(text)
     } catch (error) {
         throw new Error(`Failed to parse locale '${localeId}' at ${path}`, { cause: error })
     }
+    const conflict = findKeyConflict(text)
+    if (conflict) {
+        throw new KeyConflictError(conflict, `Locale '${localeId}' at ${path}: ${conflict.message}`)
+    }
+    return value
 }
 
 export function validateLocaleId(id: string) {
@@ -75,13 +93,21 @@ export function inspectLocales(i18nDir = lexmitConfig().i18nDir, localeId?: stri
             bundle = parseBundle(resolve(i18nDir, `${id}.json`), id)
         } catch (error) {
             errors.push(errorMessage(error))
-            issues.push({
-                type: 'invalid-json',
-                detail:
-                    error instanceof Error && error.cause instanceof Error
-                        ? error.cause.message
-                        : undefined,
-            })
+            issues.push(
+                error instanceof KeyConflictError
+                    ? {
+                          type: error.conflict.type,
+                          key: error.conflict.key,
+                          detail: error.conflict.message,
+                      }
+                    : {
+                          type: 'invalid-json',
+                          detail:
+                              error instanceof Error && error.cause instanceof Error
+                                  ? error.cause.message
+                                  : undefined,
+                      }
+            )
             locales.push({
                 id,
                 errors: [errorMessage(error)],

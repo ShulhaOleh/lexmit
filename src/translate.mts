@@ -200,6 +200,9 @@ function formatLocaleIssue(issue: LocaleIssue, localeName: string) {
     switch (issue.type) {
         case 'invalid-json':
             return ['File:', '  invalid JSON', `  ${issue.detail ?? 'Could not parse the file'}`]
+        case 'duplicate-key':
+        case 'key-collision':
+            return ['File:', `  ${issue.detail}`]
         case 'invalid-root':
             return ['File:', '  expected a JSON object']
         case 'empty-source':
