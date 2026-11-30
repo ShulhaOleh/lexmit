@@ -3,7 +3,7 @@ import type { LocaleIssue, LocaleInspection } from './current.mts'
 import type { Inspection } from './inspection.mts'
 import type { HistoryOptions, HistorySummary } from './history.mts'
 import { existsSync } from 'node:fs'
-import { relative, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { parseTargetValue, TARGET_VALUE_KIND, UNTRANSLATED_PREFIX } from './runtime.mts'
 import { inspectTranslationBundle, isMechanicalSyncDebt, planFilledLocale } from './current.mts'
 import {
@@ -14,7 +14,7 @@ import {
     type DraftProblem,
     type TranslationUnit,
 } from './translation-work.mts'
-import { writeLocaleAtomically } from './files.mts'
+import { displayPath, writeLocaleAtomically } from './files.mts'
 import { buildStatusSummaries } from './summaries.mts'
 import {
     createSemanticStyles,
@@ -507,10 +507,6 @@ function formatInteractiveStatus(localeName: string, locale: LocaleInspection) {
     return `${localeName} (${locale.id})\n\n${locale.translatedCount}/${locale.totalCount} translated - ${percentage}\n${locale.missingKeys.length} ${missingLabel}`
 }
 
-function localeDisplayPath(localePath: string) {
-    return relative(process.cwd(), localePath).replaceAll('\\', '/')
-}
-
 async function translateLocaleSession({
     ask,
     inspection,
@@ -525,12 +521,12 @@ async function translateLocaleSession({
     if (locale.missingKeys.length === 0) {
         const percentage = formatPercentage(locale.translatedCount, locale.totalCount)
         stdout.write(
-            `${localeName} (${locale.id})\nPath: ${localeDisplayPath(localePath)}\n\n${locale.translatedCount}/${locale.totalCount} translated, ${percentage}\n\nNo missing translations.\nLocale is valid\n`
+            `${localeName} (${locale.id})\nPath: ${displayPath(localePath)}\n\n${locale.translatedCount}/${locale.totalCount} translated, ${percentage}\n\nNo missing translations.\nLocale is valid\n`
         )
         return
     }
 
-    stdout.write(`${localeName} (${locale.id})\nPath: ${localeDisplayPath(localePath)}\n`)
+    stdout.write(`${localeName} (${locale.id})\nPath: ${displayPath(localePath)}\n`)
     stdout.write(
         `\n${locale.translatedCount}/${locale.totalCount} translated - ${locale.missingKeys.length} missing\nMarker reminder: ! means translate this; no prefix means accepted translation.\n\nPress Ctrl+C to cancel.\n\n`
     )
@@ -698,7 +694,7 @@ function runScaffoldI18n(
         return 0
     }
     stdout.write(
-        `${action} ${localeDisplayPath(localePath)}.\nScaffolds added: ${plan.addedScaffolds}\nScaffolds refreshed: ${plan.refreshedScaffolds}\nObsolete scaffolds removed: ${plan.removedScaffolds}\nTarget-language text preserved.\nReplace values starting with "${UNTRANSLATED_PREFIX}" as you translate.\nCoverage remains ${formatPercentage(candidate.translatedCount, candidate.totalCount)}.\n`
+        `${action} ${displayPath(localePath)}.\nScaffolds added: ${plan.addedScaffolds}\nScaffolds refreshed: ${plan.refreshedScaffolds}\nObsolete scaffolds removed: ${plan.removedScaffolds}\nTarget-language text preserved.\nReplace values starting with "${UNTRANSLATED_PREFIX}" as you translate.\nCoverage remains ${formatPercentage(candidate.translatedCount, candidate.totalCount)}.\n`
     )
     if (candidate.missingKeys.length > 0) stdout.write(`Next: lexmit translate ${localeId}\n`)
     return 0

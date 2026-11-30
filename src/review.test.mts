@@ -668,7 +668,7 @@ test('review session transcript is unchanged for blocked Keep, Keep, Edit, and S
         assert.equal(
             transcript,
             `Deutsch (de): 5 review-pending translation(s)
-Path: ${join(LOCALE_DIR, 'de.json')}
+Path: ${LOCALE_DIR}/de.json
 
 Review actions record your decision; they do not prove linguistic correctness.
 Press Ctrl+C to cancel.
@@ -813,7 +813,7 @@ test('review session transcript is unchanged for a Keep blocked by a malformed h
         assert.equal(
             transcript,
             `Deutsch (de): 1 review-pending translation(s)
-Path: ${join(LOCALE_DIR, 'de.json')}
+Path: ${LOCALE_DIR}/de.json
 
 Review actions record your decision; they do not prove linguistic correctness.
 Press Ctrl+C to cancel.
@@ -1351,6 +1351,30 @@ test('prepare returns the same deterministic candidate order without mutating fi
             ['first', 'second']
         )
         assert.equal(readFileSync(join(directory, LOCALE_DIR, 'de.json'), 'utf8'), before)
+    })
+})
+
+test('the review header shows the locale path with forward slashes', async () => {
+    await withRepository(async (directory) => {
+        const baseline = commitLocales(
+            directory,
+            { en: { value: 'A' }, de: { value: 'X' } },
+            'baseline'
+        )
+        commitLocales(directory, { en: { value: 'B' }, de: { value: '? X' } }, 'pending')
+        const review = prepareI18nReview({
+            ...reviewOptions(directory, baseline),
+            localeId: 'de',
+        })
+        const stdout = captureStream()
+        await reviewLocaleSession({
+            // Mimic Windows path.relative on Linux with one backslash between the parts.
+            review: { ...review, localePath: join(process.cwd(), 'i18n\\de.json') },
+            ask: scriptedAnswers(['s']),
+            stdout: stdout.stream,
+            env: {},
+        })
+        assert.match(stdout.value(), /\nPath: i18n\/de\.json\n/u)
     })
 })
 

@@ -5,7 +5,7 @@ import type { HistorySnapshot } from './history-events.mts'
 import { normalize } from './history-events.mts'
 import type { Inspection } from './inspection.mts'
 import { existsSync } from 'node:fs'
-import { relative, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { lexmitConfig } from './config.mts'
 import {
     formatTargetValue,
@@ -15,7 +15,7 @@ import {
     TARGET_VALUE_KIND,
 } from './runtime.mts'
 import { draftProblems, type DraftProblem } from './translation-work.mts'
-import { setOwn, writeLocaleAtomically } from './files.mts'
+import { displayPath, setOwn, writeLocaleAtomically } from './files.mts'
 import { createSemanticStyles, detectCliCapabilities, renderPlaceholderText } from './terminal.mts'
 import { isMechanicalSyncDebt } from './current.mts'
 import {
@@ -464,7 +464,7 @@ export async function reviewLocaleSession({
     }
 
     stdout.write(
-        `${localeName} (${review.locale.id}): ${review.candidates.length} review-pending translation(s)\nPath: ${relative(process.cwd(), review.localePath).replaceAll('\\\\', '/')}\n\nReview actions record your decision; they do not prove linguistic correctness.\nPress Ctrl+C to cancel.\n\n`
+        `${localeName} (${review.locale.id}): ${review.candidates.length} review-pending translation(s)\nPath: ${displayPath(review.localePath)}\n\nReview actions record your decision; they do not prove linguistic correctness.\nPress Ctrl+C to cancel.\n\n`
     )
     const counts = { edited: 0, kept: 0, skipped: 0 }
     let bundle = review.locale.bundle as LocaleBundle

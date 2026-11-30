@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, relative, resolve } from 'node:path'
 
 export type LocaleBundle = { [key: string]: string | LocaleBundle }
 
@@ -16,6 +16,11 @@ export function setOwn<T>(target: Record<string, T>, key: string, value: T) {
 }
 
 const DEFAULT_INDENT = '    '
+
+// Output paths are relative to cwd and use forward slashes on every platform, as Git does.
+export function displayPath(path: string) {
+    return relative(process.cwd(), path).replaceAll('\\', '/')
+}
 
 export function serializeLocale(locale: LocaleBundle, indent = DEFAULT_INDENT): string {
     return `${JSON.stringify(locale, null, indent)}\n`
