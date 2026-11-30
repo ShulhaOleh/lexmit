@@ -271,6 +271,26 @@ test('review refuses a Keep that leaves Git no change, accepts it once the marke
             assert.deepEqual(invalid.result.problems, [
                 { code: 'missing-placeholder', names: ['name'] },
             ])
+            const textless = { locale: 'de', key: 'b', action: 'edit' }
+            const textError = {
+                code: 'invalid-request',
+                message: "Parameter 'text' must be a string",
+            }
+            assert.deepEqual((await server.send('review.validate', textless)).error, textError)
+            const untouchedBeforeEdit = readLocale(cwd, 'de')
+            assert.deepEqual(
+                (await server.send('review.save', { ...textless, snapshot: kept.result.snapshot }))
+                    .error,
+                textError
+            )
+            assert.equal(readLocale(cwd, 'de'), untouchedBeforeEdit)
+            const unknownKeep = { locale: 'de', key: 'nope', action: 'keep', text: 0 }
+            assert.equal(
+                (await server.send('review.validate', unknownKeep)).error.code,
+                'entry-not-found'
+            )
+            const badKeepText = { locale: 'de', key: 'b', action: 'keep', text: 0 }
+            assert.deepEqual((await server.send('review.validate', badKeepText)).error, textError)
             const edited = await server.send('review.save', {
                 locale: 'de',
                 snapshot: kept.result.snapshot,

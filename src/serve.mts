@@ -293,6 +293,7 @@ function reviewCandidate(cwd: string, params: Params) {
     if (!Object.values(REVIEW_ACTION).includes(action as never)) {
         throw new RequestError('invalid-request', "Parameter 'action' must be keep, edit or skip")
     }
+    const editText = action === REVIEW_ACTION.EDIT ? stringParam(params, 'text') : undefined
     const prepared = review(cwd, localeId)
     const candidate = prepared.candidates.find((entry) => entry.key === key)
     if (!candidate) {
@@ -305,7 +306,7 @@ function reviewCandidate(cwd: string, params: Params) {
         prepared.locale.bundle as LocaleBundle,
         candidate,
         action as (typeof REVIEW_ACTION)[keyof typeof REVIEW_ACTION],
-        optionalString(params, 'text')
+        editText ?? optionalString(params, 'text')
     )
     return { localeId, prepared, plan }
 }
