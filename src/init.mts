@@ -7,6 +7,7 @@ import { gitEnv } from './git.mts'
 import { errorMessage, withPrompt } from './io.mts'
 import { inspectLocales } from './inspection.mts'
 import { checkAdoptingTree } from './verify.mts'
+import manifest from '../package.json' with { type: 'json' }
 import { LEGEND_STATES, renderLegendSvg } from './svg.mts'
 import {
     addStatusMarkers,
@@ -176,9 +177,8 @@ function readText(root: string, path: string) {
     }
 }
 
-/** The running lexmit's version, read from the package.json next to the source or dist file. */
+/** package.json version. bun build --compile embeds the import. */
 export function runningVersion() {
-    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
     return String(manifest.version)
 }
 

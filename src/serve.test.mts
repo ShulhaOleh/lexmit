@@ -19,6 +19,9 @@ import { handleLine } from './serve.mts'
 
 const CLI = fileURLToPath(new URL('./cli.mts', import.meta.url))
 const CONFIG = { localeDir: 'locales', contributorsFile: 'contributors.json' }
+const VERSION = String(
+    JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+)
 
 function git(cwd: string, args: string[]) {
     return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim()
@@ -351,6 +354,15 @@ test(
                 const check = spawnSync(binary, ['check'], { cwd, encoding: 'utf8' })
                 assert.equal(check.status, 0, check.stderr)
                 assert.match(check.stdout, /de: 0\/1/u)
+                const init = spawnSync(binary, ['init', '--no-prompt', '--dry-run'], {
+                    cwd,
+                    encoding: 'utf8',
+                })
+                assert.equal(init.status, 0, init.stderr)
+                const versionLine = init.stdout
+                    .split('\n')
+                    .find((line) => line.startsWith('lexmit '))
+                assert.equal(versionLine?.split(/\s+/u)[1], VERSION)
             } finally {
                 rmSync(join(binary, '..'), { recursive: true, force: true })
             }
