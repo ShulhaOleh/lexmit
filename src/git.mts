@@ -76,14 +76,18 @@ export function gitEnv(env: NodeJS.ProcessEnv = process.env) {
 export function gitExecutable(
     platform: string = process.platform,
     searchPath = process.env.PATH ?? '',
-    isFile = (candidate: string) => statSync(candidate, { throwIfNoEntry: false })?.isFile()
+    isFile = (candidate: string) => statSync(candidate).isFile()
 ) {
     if (platform !== 'win32') return 'git'
     for (const entry of searchPath.match(/(?:[^;"]|"[^"]*")+/gu) ?? []) {
         const directory = entry.replaceAll('"', '')
         if (!/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+)/u.test(directory)) continue
         const candidate = win32.join(directory, 'git.exe')
-        if (isFile(candidate)) return candidate
+        try {
+            if (isFile(candidate)) return candidate
+        } catch {
+            continue
+        }
     }
     throw new Error('Git was not found in an absolute PATH folder')
 }

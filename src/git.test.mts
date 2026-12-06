@@ -136,4 +136,9 @@ test('on Windows Git is found only in absolute PATH folders', () => {
         'C:\\Tools;Git\\cmd\\git.exe'
     )
     assert.equal(gitExecutable('win32', '//server/share', anything), '\\\\server\\share\\git.exe')
+    const locked = (candidate: string) => {
+        if (candidate.startsWith('C:')) throw new Error('EACCES')
+        return true
+    }
+    assert.equal(gitExecutable('win32', 'C:\\Locked;D:\\Git', locked), 'D:\\Git\\git.exe')
 })
