@@ -5,6 +5,18 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 ## Unreleased
 
+### Fixed
+
+- Fixed placeholder checks passing when braces differ from English.
+- Fixed verify --synchronized accepting dotted/nested key mismatches.
+- Fixed check and verify hiding duplicate keys in committed history.
+- Fixed serve to return locale-invalid for broken locale files.
+
+### Security
+
+- lexmit rejects locale files and folders that are symlinks.
+- On Windows, lexmit runs git.exe from fully qualified PATH entries.
+
 ## 0.3.0
 
 ### Breaking
