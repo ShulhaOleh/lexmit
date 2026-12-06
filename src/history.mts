@@ -331,14 +331,27 @@ function buildSnapshot(
         const conflict = checkKeys && typeof text === 'string' ? findKeyConflict(text) : undefined
         if (conflict) throw new I18nHistoryDataError(`${path}: ${conflict.message}`)
         snapshot.bundles?.set(localeId, parsed.value)
-        const flat = cache.flat(id, parsed.value, localeId + '.json@' + revision)
-        if (localeId === SOURCE_LOCALE) {
-            for (const [key, value] of Object.entries(flat)) snapshot.source.set(key, value)
-            continue
+        const label = localeId + '.json@' + revision
+        try {
+            const flat = cache.flat(id, parsed.value, label)
+            if (localeId === SOURCE_LOCALE) {
+                for (const [key, value] of Object.entries(flat)) snapshot.source.set(key, value)
+                continue
+            }
+            snapshot.locales.set(localeId, { targets: cache.targets(id, flat, label) })
+        } catch (error) {
+            // Replay skips key checks so later commits can fix old duplicates.
+            // JSON.parse keeps the last value for each key. On failure here, scan the raw JSON
+            // and report any key conflict first, with the original error on the next line.
+            if (checkKeys || !(error instanceof I18nHistoryDataError) || typeof text !== 'string') {
+                throw error
+            }
+            const found = findKeyConflict(text)
+            if (!found) throw error
+            throw new I18nHistoryDataError(`${label}: ${found.message}\n${error.message}`, {
+                cause: error,
+            })
         }
-        snapshot.locales.set(localeId, {
-            targets: cache.targets(id, flat, localeId + '.json@' + revision),
-        })
     }
     if (!sourceSeen)
         snapshot.gaps.push({

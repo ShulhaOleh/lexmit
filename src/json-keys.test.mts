@@ -113,6 +113,23 @@ test('verify rejects a staged key conflict but replays an old one that was fixed
         write('{"title":"T","other":"O"}', '{"title":"Titel","other":"Andere"}')
         git(cwd, ['commit', '-qam', 'fix the duplicate', '--no-verify'])
         assert.equal(checkI18nSemantics(options).pass, true)
+
+        git(cwd, ['commit', '-qm', 'tip', '--allow-empty'])
+        for (const [target, key] of [
+            ['{"title":"Titel","title":"? ","other":"Andere"}', 'title'],
+            ['{"title":"Titel","title":"Titel","other":"? "}', 'other'],
+        ]) {
+            write('{"title":"T","other":"O"}', target!)
+            git(cwd, ['commit', '-qam', 'duplicate', '--no-verify', '--amend'])
+            const tip = git(cwd, ['rev-parse', 'HEAD'])
+            assert.throws(
+                () => checkI18nSemantics(options),
+                new RegExp(
+                    `de\\.json@${tip}: duplicate key 'title'\nMalformed target de\\.json@${tip} key '${key}'`,
+                    'u'
+                )
+            )
+        }
     } finally {
         rmSync(cwd, { recursive: true, force: true })
     }
