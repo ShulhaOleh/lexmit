@@ -20,6 +20,17 @@ export type TargetValue =
     | { kind: 'pending'; targetText: string; placeholderContract: string[] }
     | { kind: 'accepted'; targetText: string; placeholderContract: string[] }
 
+// Match the full brace run so translations must preserve the braces used in English.
+// {version}, {{version}}, {{{version}}} and {{version} are distinct tokens.
+// Changing the braces leaves an English token missing and adds an unexpected one.
+function placeholderTokens(text: string): string[] {
+    return [...text.matchAll(/\{+\w+\}+/g)].map((match) => match[0]).sort()
+}
+
+export function placeholderTokenDifferences(sourceText: string, targetText: string) {
+    return placeholderDifferences(placeholderTokens(sourceText), placeholderTokens(targetText))
+}
+
 export function placeholderContract(text: string): string[] {
     return [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!).sort()
 }
@@ -110,9 +121,9 @@ export function usableTargetText(
         return undefined
     }
 
-    const { missing, unexpected } = placeholderDifferences(
-        sourceValue.placeholderContract,
-        targetValue.placeholderContract
+    const { missing, unexpected } = placeholderTokenDifferences(
+        sourceValue.sourceText,
+        targetValue.targetText
     )
     if (missing.length > 0 || unexpected.length > 0) return undefined
     return targetValue.targetText

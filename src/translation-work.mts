@@ -4,12 +4,7 @@ import type { Inspection } from './inspection.mts'
 import { buildOrderedLocale, inspectTranslationBundle } from './current.mts'
 import { inspectUnicode, type UnicodeFinding } from './diagnostics.mts'
 import { errorMessage } from './io.mts'
-import {
-    parseTargetValue,
-    placeholderContract,
-    placeholderDifferences,
-    TARGET_VALUE_KIND,
-} from './runtime.mts'
+import { parseTargetValue, placeholderTokenDifferences, TARGET_VALUE_KIND } from './runtime.mts'
 
 // Translation rules shared by the CLI prompts and other callers: which keys are asked
 // together, which drafts are invalid, and the bundle a save produces.
@@ -21,8 +16,8 @@ export type TranslationUnit =
 export type DraftProblem =
     | { code: 'invalid-marker'; detail: string }
     | { code: 'reserved-prefix' }
-    | { code: 'missing-placeholder'; names: string[] }
-    | { code: 'unexpected-placeholder'; names: string[] }
+    | { code: 'missing-placeholder'; names: string[]; tokens: string[] }
+    | { code: 'unexpected-placeholder'; names: string[]; tokens: string[] }
     | { code: 'unsafe-unicode'; finding: UnicodeFinding }
 
 type PairDecision = 'save' | 'skip' | 'incomplete'
@@ -77,6 +72,10 @@ export function translationUnits(
     return units
 }
 
+export function placeholderNames(tokens: string[]) {
+    return tokens.map((token) => token.replace(/[{}]/gu, '')).sort()
+}
+
 // An invalid marker or a reserved prefix skips the placeholder and Unicode checks.
 export function draftProblems(sourceText: string, draft: string): DraftProblem[] {
     let targetValue
@@ -87,13 +86,14 @@ export function draftProblems(sourceText: string, draft: string): DraftProblem[]
     }
     if (targetValue.kind !== TARGET_VALUE_KIND.ACCEPTED) return [{ code: 'reserved-prefix' }]
 
-    const { missing, unexpected } = placeholderDifferences(
-        placeholderContract(sourceText),
-        targetValue.placeholderContract
-    )
+    const { missing, unexpected } = placeholderTokenDifferences(sourceText, draft)
     const problems: DraftProblem[] = []
-    if (missing.length > 0) problems.push({ code: 'missing-placeholder', names: missing })
-    if (unexpected.length > 0) problems.push({ code: 'unexpected-placeholder', names: unexpected })
+    for (const [code, tokens] of [
+        ['missing-placeholder', missing],
+        ['unexpected-placeholder', unexpected],
+    ] as const) {
+        if (tokens.length > 0) problems.push({ code, names: placeholderNames(tokens), tokens })
+    }
     for (const finding of inspectUnicode(draft)) {
         if (finding.severity === 'error') problems.push({ code: 'unsafe-unicode', finding })
     }

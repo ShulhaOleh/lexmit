@@ -9,12 +9,11 @@ import { resolve } from 'node:path'
 import { lexmitConfig } from './config.mts'
 import {
     formatTargetValue,
-    placeholderContract,
-    placeholderDifferences,
+    placeholderTokenDifferences,
     PENDING_PREFIX,
     TARGET_VALUE_KIND,
 } from './runtime.mts'
-import { draftProblems, type DraftProblem } from './translation-work.mts'
+import { draftProblems, placeholderNames, type DraftProblem } from './translation-work.mts'
 import { displayPath, setOwn, writeLocaleAtomically } from './files.mts'
 import { createSemanticStyles, detectCliCapabilities, renderPlaceholderText } from './terminal.mts'
 import { isMechanicalSyncDebt } from './current.mts'
@@ -76,18 +75,12 @@ function formatSourceText(value: string, styles: ReturnType<typeof createSemanti
         .join('\n')
 }
 
-function formatPlaceholderNames(names: string[]) {
-    return names.map((name) => `{${name}}`).join(', ')
-}
-
 function placeholderStatus(sourceText: string, targetText: string) {
-    const differences = placeholderDifferences(
-        placeholderContract(sourceText),
-        placeholderContract(targetText)
-    )
+    const { missing, unexpected } = placeholderTokenDifferences(sourceText, targetText)
     return {
-        ...differences,
-        compatible: differences.missing.length === 0 && differences.unexpected.length === 0,
+        missing: placeholderNames(missing),
+        unexpected: placeholderNames(unexpected),
+        compatible: missing.length === 0 && unexpected.length === 0,
     }
 }
 
@@ -194,9 +187,9 @@ function formatReviewProblem(problem: ReviewProblem) {
         case 'reserved-prefix':
             return 'An edited target must not begin with the reserved "! " or "? " prefix.'
         case 'missing-placeholder':
-            return `Missing placeholder: ${formatPlaceholderNames(problem.names)}`
+            return `Missing placeholder: ${problem.tokens.join(', ')}`
         case 'unexpected-placeholder':
-            return `Unexpected placeholder: ${formatPlaceholderNames(problem.names)}`
+            return `Unexpected placeholder: ${problem.tokens.join(', ')}`
         case 'unsafe-unicode': {
             const { finding } = problem
             return `Unsafe Unicode: ${finding.codePoint ?? finding.description}${finding.name ? ` (${finding.name})` : ''}`

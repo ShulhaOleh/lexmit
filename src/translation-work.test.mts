@@ -54,6 +54,19 @@ test('pair positions follow their keys, not numeric order', () => {
     ])
 })
 
+test('a placeholder with different delimiters is both missing and unexpected', () => {
+    for (const draft of ['Passt {version}.', 'Passt {{{version}}}.', 'Passt {{version}.']) {
+        const [missing, unexpected] = draftProblems('Matches {{version}}.', draft)
+        assert.deepEqual(missing, {
+            code: 'missing-placeholder',
+            names: ['version'],
+            tokens: ['{{version}}'],
+        })
+        assert.equal(unexpected!.code, 'unexpected-placeholder')
+    }
+    assert.deepEqual(draftProblems('Matches {{version}}.', 'Passt {{version}}.'), [])
+})
+
 test('draft problems are data, in the order the CLI reports them', () => {
     const all = draftProblems('Mods for {game}', 'Mods\u0007 für {spiel}')
     assert.deepEqual(
@@ -61,8 +74,8 @@ test('draft problems are data, in the order the CLI reports them', () => {
         ['missing-placeholder', 'unexpected-placeholder', 'unsafe-unicode']
     )
     assert.deepEqual(all.slice(0, 2), [
-        { code: 'missing-placeholder', names: ['game'] },
-        { code: 'unexpected-placeholder', names: ['spiel'] },
+        { code: 'missing-placeholder', names: ['game'], tokens: ['{game}'] },
+        { code: 'unexpected-placeholder', names: ['spiel'], tokens: ['{spiel}'] },
     ])
     assert.deepEqual(draftProblems('Mods', '? Mods'), [{ code: 'reserved-prefix' }])
     assert.equal(draftProblems('Mods', '! ')[0]!.code, 'invalid-marker')
@@ -111,7 +124,12 @@ test('planning reports invalid drafts per key and refuses keys outside the unit'
     const title: TranslationUnit = { kind: 'single', key: 'title', position: 1 }
     assert.deepEqual(planTranslation(inspection, locale, title, { title: 'Mods' }), {
         kind: 'invalid',
-        problems: [{ key: 'title', problem: { code: 'missing-placeholder', names: ['game'] } }],
+        problems: [
+            {
+                key: 'title',
+                problem: { code: 'missing-placeholder', names: ['game'], tokens: ['{game}'] },
+            },
+        ],
     })
     assert.throws(
         () => planTranslation(inspection, locale, title, { count: 'x' }),

@@ -403,20 +403,20 @@ test('an invalid Edit plan returns the review problems', () => {
         problems: reviewEditFindings(candidate, text),
     })
     assert.deepEqual(reviewEditFindings(candidate, text), [
-        { code: 'missing-placeholder', names: ['name'] },
-        { code: 'unexpected-placeholder', names: ['user'] },
+        { code: 'missing-placeholder', names: ['name'], tokens: ['{name}'] },
+        { code: 'unexpected-placeholder', names: ['user'], tokens: ['{user}'] },
     ])
 })
 
 test('Keep and Edit enforce current placeholders and ordinary target syntax', () => {
     const candidate = candidateFor([
         { en: { value: 'A {name}' }, de: { value: 'X {name}' } },
-        { en: { value: 'B {name}' }, de: { value: '? X {user}' } },
+        { en: { value: 'B {name}' }, de: { value: '? X {{name}}' } },
     ])
     assert.equal(candidate.placeholderCompatible, false)
     assert.throws(() => applyReviewAction(candidate, REVIEW_ACTION.KEEP), /Keep is unavailable/)
     assert.deepEqual(reviewEditProblems(candidate, 'Y {name}'), [])
-    assert.match(reviewEditProblems(candidate, 'Y {user}').join('\n'), /Missing placeholder/)
+    assert.match(reviewEditProblems(candidate, 'Y {{name}}').join('\n'), /Missing placeholder/)
     assert.match(reviewEditProblems(candidate, 'Y').join('\n'), /Missing placeholder/)
     assert.match(reviewEditProblems(candidate, '? Y {name}').join('\n'), /reserved/)
     assert.match(reviewEditProblems(candidate, '! Y {name}').join('\n'), /reserved/)

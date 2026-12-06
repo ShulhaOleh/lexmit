@@ -192,8 +192,8 @@ export function runI18nStatus({
     }
 }
 
-function formatPlaceholderNames(names: string[]) {
-    return names.map((name) => `{${name}}`).join(', ')
+function formatPlaceholderNames(tokens: string[]) {
+    return tokens.join(', ')
 }
 
 function formatLocaleIssue(issue: LocaleIssue, localeName: string) {
@@ -385,9 +385,9 @@ function formatDraftProblem(problem: DraftProblem) {
         case 'reserved-prefix':
             return '  A translation must not begin with the reserved "! " or "? " prefix.'
         case 'missing-placeholder':
-            return `  Missing placeholder: ${formatPlaceholderNames(problem.names)}`
+            return `  Missing placeholder: ${formatPlaceholderNames(problem.tokens)}`
         case 'unexpected-placeholder':
-            return `  Unexpected placeholder: ${formatPlaceholderNames(problem.names)}`
+            return `  Unexpected placeholder: ${formatPlaceholderNames(problem.tokens)}`
         case 'unsafe-unicode': {
             const { finding } = problem
             return `  Unsafe Unicode: ${finding.codePoint ?? finding.description}${finding.name ? ` (${finding.name})` : ''}`

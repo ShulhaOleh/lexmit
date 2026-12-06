@@ -159,7 +159,12 @@ test('translate returns placeholder problems as data and saves a pair only with 
         })
         assert.deepEqual(invalid.result, {
             kind: 'invalid',
-            problems: [{ key: 'title', problem: { code: 'missing-placeholder', names: ['game'] } }],
+            problems: [
+                {
+                    key: 'title',
+                    problem: { code: 'missing-placeholder', names: ['game'], tokens: ['{game}'] },
+                },
+            ],
         })
         const half = await server.send('translate.save', {
             locale: 'de',
@@ -269,7 +274,7 @@ test('review refuses a Keep that leaves Git no change, accepts it once the marke
                 text: 'Bis bald',
             })
             assert.deepEqual(invalid.result.problems, [
-                { code: 'missing-placeholder', names: ['name'] },
+                { code: 'missing-placeholder', names: ['name'], tokens: ['{name}'] },
             ])
             const textless = { locale: 'de', key: 'b', action: 'edit' }
             const textError = {

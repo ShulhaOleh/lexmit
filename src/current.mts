@@ -1,7 +1,7 @@
 import {
     parseSourceValue,
     parseTargetValue,
-    placeholderDifferences,
+    placeholderTokenDifferences,
     TARGET_VALUE_KIND,
     UNTRANSLATED_PREFIX,
     type TargetValue,
@@ -132,14 +132,8 @@ function parseTargetForInspection(
     }
 }
 
-function placeholderIssue(
-    key: string,
-    sourceText: string,
-    targetText: string,
-    targetContract: string[],
-    sourceContract: string[]
-) {
-    const { missing, unexpected } = placeholderDifferences(sourceContract, targetContract)
+function placeholderIssue(key: string, sourceText: string, targetText: string) {
+    const { missing, unexpected } = placeholderTokenDifferences(sourceText, targetText)
     if (missing.length === 0 && unexpected.length === 0) return undefined
     return {
         key,
@@ -269,13 +263,7 @@ export function inspectTranslationBundle(
             continue
         }
 
-        const placeholder = placeholderIssue(
-            key,
-            sourceValue.sourceText,
-            targetValue.targetText,
-            targetValue.placeholderContract,
-            sourceValue.placeholderContract
-        )
+        const placeholder = placeholderIssue(key, sourceValue.sourceText, targetValue.targetText)
         if (!placeholder) continue
 
         if (targetValue.kind === TARGET_VALUE_KIND.PENDING) {
@@ -284,7 +272,7 @@ export function inspectTranslationBundle(
             continue
         }
 
-        const message = `'${id}' key '${key}' has interpolation vars [${targetValue.placeholderContract.join(',')}], expected [${sourceValue.placeholderContract.join(',')}]`
+        const message = `'${id}' key '${key}' has interpolation vars [${placeholder.unexpected.join(',')}], expected [${placeholder.missing.join(',')}]`
         errors.push(message)
         issues.push({ type: 'placeholder', ...placeholder, message })
     }
