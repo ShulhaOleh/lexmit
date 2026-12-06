@@ -9,12 +9,12 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 - Fixed placeholder checks passing when braces differ from English.
 - Fixed verify --synchronized accepting dotted/nested key mismatches.
-- Fixed check and verify hiding duplicate keys in committed history.
-- Fixed serve to return locale-invalid for broken locale files.
+- Fixed check and verify hiding duplicate keys on replay value errors.
+- Fixed serve reviews to return locale-invalid for bad target JSON or duplicate keys.
 
 ### Security
 
-- lexmit rejects locale files and folders that are symlinks.
+- lexmit rejects symlinked locale files and folders in the worktree.
 - On Windows, lexmit runs git.exe from fully qualified PATH entries.
 
 ## 0.3.0
