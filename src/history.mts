@@ -301,6 +301,7 @@ function buildSnapshot(
         source: new Map(),
         locales: new Map(),
         gaps: [],
+        ...(checkKeys ? { bundles: new Map() } : {}),
     }
     let sourceSeen = false
     for (const [path, id] of blobPaths) {
@@ -329,6 +330,7 @@ function buildSnapshot(
         }
         const conflict = checkKeys && typeof text === 'string' ? findKeyConflict(text) : undefined
         if (conflict) throw new I18nHistoryDataError(`${path}: ${conflict.message}`)
+        snapshot.bundles?.set(localeId, parsed.value)
         const flat = cache.flat(id, parsed.value, localeId + '.json@' + revision)
         if (localeId === SOURCE_LOCALE) {
             for (const [key, value] of Object.entries(flat)) snapshot.source.set(key, value)

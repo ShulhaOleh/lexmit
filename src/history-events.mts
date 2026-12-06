@@ -43,6 +43,9 @@ export type HistorySnapshot = {
     source: Map<string, string>
     locales: Map<string, { targets: Map<string, TargetValue> }>
     gaps: EvidenceGap[]
+    // Only working-tree and index snapshots keep bundles. Flat maps lose nesting and key order.
+    // verify --synchronized compares the parsed bundles with the plan built from English.
+    bundles?: Map<string, unknown>
 }
 export type Checkpoint = {
     sourceText: string | undefined

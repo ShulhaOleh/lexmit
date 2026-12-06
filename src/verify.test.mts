@@ -535,3 +535,17 @@ test('an English-only change passes both contributor gates and fails only the wr
         assert.equal(run(['--staged']), 0)
     })
 })
+
+test('synchronization checks the layout English uses', async () => {
+    await withFixture(({ cwd, baseline }) => {
+        writeFileSync(join(cwd, 'i18n', 'en.json'), JSON.stringify({ key: 'A', a: { b: 'B' } }))
+        writeFileSync(join(cwd, 'i18n', 'de.json'), JSON.stringify({ key: 'X', 'a.b': 'Y' }))
+        git(cwd, ['add', '.'])
+        assert.deepEqual(stagedSynchronization(cwd, baseline).operations, [
+            { locale: 'de', key: '<locale>', kind: 'serialization-drift' },
+        ])
+        synchronizeI18n({ cwd, baseline, localeDir: 'i18n', i18nDir: join(cwd, 'i18n') })
+        assert.equal(checkI18nSnapshot({ cwd, baseline, localeDir: 'i18n' }).pass, true)
+        assert.equal(stagedSynchronization(cwd, baseline).pass, false)
+    })
+})

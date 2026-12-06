@@ -3,10 +3,11 @@ import type { LocaleBundle } from './files.mts'
 import type { HistoryAnalysis, HistoryGit } from './history.mts'
 import type { HistoryEvent, HistorySnapshot } from './history-events.mts'
 import type { SyncPlan, SyncOperation } from './sync.mts'
-import { serializeLocale, setOwn } from './files.mts'
-import { formatTargetValue, TARGET_VALUE_KIND } from './runtime.mts'
+import { serializeLocale } from './files.mts'
+import { TARGET_VALUE_KIND } from './runtime.mts'
 import { HISTORY_EVENT } from './history-events.mts'
 import { CONFIG_FILE, lexmitConfig, loadConfig } from './config.mts'
+import { SOURCE_LOCALE } from './inspection.mts'
 import {
     analyzeAdoptingSnapshot,
     analyzeCommittedHistory,
@@ -39,23 +40,13 @@ type EnforcementResult = {
 }
 type WorkflowItem = { locale?: string; key: string }
 
-// The bundles stay flat, one property per flattened key. Splitting keys on dots would try to
-// add a child to the string at "a" for "a.b". It would follow "constructor.x" into the
-// inherited constructor. Both sides of comparePlan are built the same way.
 function snapshotBundles(snapshot: HistorySnapshot) {
-    const sourceBundle: LocaleBundle = {}
-    for (const [key, value] of snapshot.source) setOwn(sourceBundle, key, value)
-
+    if (!snapshot.bundles) throw new Error('Verification needs a working-tree or staged snapshot')
     const locales = new Map<string, LocaleBundle>()
-    for (const [localeId, locale] of snapshot.locales) {
-        const bundle: LocaleBundle = {}
-        for (const [key, value] of locale.targets) {
-            const stored = formatTargetValue(value)
-            if (stored !== undefined) setOwn(bundle, key, stored)
-        }
-        locales.set(localeId, bundle)
+    for (const localeId of snapshot.locales.keys()) {
+        locales.set(localeId, snapshot.bundles.get(localeId) as LocaleBundle)
     }
-    return { sourceBundle, locales }
+    return { sourceBundle: snapshot.bundles.get(SOURCE_LOCALE) as LocaleBundle, locales }
 }
 
 function comparePlan(plan: SyncPlan, current: { locales: Map<string, LocaleBundle> }) {
