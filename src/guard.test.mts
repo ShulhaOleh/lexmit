@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -14,7 +14,7 @@ import {
     classifyWriterPath,
     runI18nWriterGuard,
 } from './guard.mts'
-import { snapshotFromBundles } from './history.mts'
+import { snapshotFromBundles, workingTreeSnapshot } from './history.mts'
 import { describeWorkingTree } from './tree-state.mts'
 
 const LOCALE_DIR = FIXTURE_LAYOUT.localeDir
@@ -316,4 +316,32 @@ test('with the status table off the writer owns no README and no status images',
     assert.equal(classifyWriterPath('undefined/legend/accepted.svg', layout), undefined)
     assert.equal(classifyWriterPath(`${LOCALE_DIR}/de.json`, layout), 'locale')
     assert.equal(classifyWriterPath(FIXTURE_LAYOUT.contributorsFile, layout), 'contributors')
+})
+
+test('linked locale files are neither read by the guard nor hashed by the tree description', () => {
+    withRepo((fixture) => {
+        const outside = mkdtempSync(join(tmpdir(), 'lexmit-i18n-writer-outside-'))
+        try {
+            const path = join(fixture.cwd, LOCALE_DIR, 'de.json')
+            writeFileSync(join(outside, 'de.json'), serializeLocale({ greet: 'OUTSIDE' }))
+            unlinkSync(path)
+            symlinkSync(join(outside, 'de.json'), path)
+            assert.throws(() => guard(fixture), /de\.json is a symbolic link/u)
+            assert.throws(() => workingTreeSnapshot(fixture.cwd, LOCALE_DIR), /symbolic link/u)
+            const describe = () => describeWorkingTree({ cwd: fixture.cwd })
+            const linked = describe()
+            writeFileSync(join(outside, 'de.json'), serializeLocale({ greet: 'CHANGED' }))
+            assert.equal(describe(), linked)
+
+            rmSync(join(fixture.cwd, 'assets'), { recursive: true })
+            mkdirSync(join(outside, 'i18n', 'status'), { recursive: true })
+            writeFileSync(join(outside, 'i18n', 'status', 'de.svg'), 'OUTSIDE')
+            symlinkSync(outside, join(fixture.cwd, 'assets'))
+            const deleted = describe()
+            writeFileSync(join(outside, 'i18n', 'status', 'de.svg'), 'CHANGED')
+            assert.equal(describe(), deleted)
+        } finally {
+            rmSync(outside, { recursive: true, force: true })
+        }
+    })
 })

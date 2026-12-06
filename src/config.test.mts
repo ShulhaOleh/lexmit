@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -163,4 +163,17 @@ test('a present history baseline is still validated', () => {
     for (const historyBaseline of [null, '', 42]) {
         assert.throws(parseWith({ historyBaseline }), /historyBaseline must be a full/u)
     }
+})
+
+test('localeDir may not go through a symbolic link', (context) => {
+    const root = mkdtempSync(join(tmpdir(), 'lexmit-config-'))
+    const outside = mkdtempSync(join(tmpdir(), 'lexmit-config-outside-'))
+    context.after(() => {
+        rmSync(root, { recursive: true, force: true })
+        rmSync(outside, { recursive: true, force: true })
+    })
+    const config = { localeDir: 'app/locales', contributorsFile: 'credits.json' }
+    writeFileSync(join(root, CONFIG_FILE), JSON.stringify(config))
+    symlinkSync(outside, join(root, 'app'))
+    assert.throws(() => loadConfig(root), /localeDir goes through the symbolic link 'app'/u)
 })

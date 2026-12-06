@@ -1,6 +1,6 @@
 import type { LocaleBundle } from './files.mts'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { clearConfigCache, CONFIG_FILE, loadConfig } from './config.mts'
@@ -110,9 +110,12 @@ function snapshotParts(cwd: string, localeId: string) {
     validLocale(localeId)
     const { root, i18nDir } = repository(cwd)
     const head = createGitAdapter({ cwd: root }).resolveRevision('HEAD') ?? ''
-    const files = [join(root, CONFIG_FILE), resolve(i18nDir, `${SOURCE_LOCALE}.json`)]
-    files.push(resolve(i18nDir, `${localeId}.json`))
-    return [Buffer.from(head), ...files.map((path) => readOrEmpty(path))]
+    const locales = [
+        resolve(i18nDir, `${SOURCE_LOCALE}.json`),
+        resolve(i18nDir, `${localeId}.json`),
+    ]
+    const config = readOrEmpty(join(root, CONFIG_FILE), statSync)
+    return [Buffer.from(head), config, ...locales.map((path) => readOrEmpty(path))]
 }
 
 // Each part is hashed first, so moving bytes from one file to the next changes the result.
@@ -128,9 +131,9 @@ function snapshotOf(cwd: string, localeId: string) {
 
 // A missing path, a deleted file or something that isn't a file hashes as empty, and preflight
 // reports what is wrong with it. Other read failures, such as permissions, are thrown.
-function readOrEmpty(path: string) {
+function readOrEmpty(path: string, stat = lstatSync) {
     try {
-        return existsSync(path) && statSync(path).isFile() ? readFileSync(path) : Buffer.alloc(0)
+        return stat(path).isFile() ? readFileSync(path) : Buffer.alloc(0)
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return Buffer.alloc(0)
         throw error

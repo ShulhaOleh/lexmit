@@ -2,8 +2,9 @@ import type { Ask, CliOutput } from './io.mts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
-import { CONFIG_FILE, parseConfig } from './config.mts'
+import { CONFIG_FILE, parseConfig, parseRepositoryPath } from './config.mts'
 import { gitEnv, gitExecutable } from './git.mts'
+import { LinkedFileError, linkedComponent } from './files.mts'
 import { errorMessage, withPrompt } from './io.mts'
 import { inspectLocales } from './inspection.mts'
 import { checkAdoptingTree } from './verify.mts'
@@ -572,6 +573,8 @@ export async function planInit(options: InitOptions, context: PlanContext): Prom
         readme === undefined ? 'off (pass --readme <file> to add one)' : readme,
     ])
 
+    const linked = linkedComponent(root, parseRepositoryPath('localeDir', localeDir))
+    if (linked) throw new LinkedFileError(join(root, linked))
     const nested = nestedLocaleFiles(tracked, localeDir)
     if (nested.length > 0) {
         errors.push(

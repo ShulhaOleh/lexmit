@@ -1,7 +1,8 @@
 import type { CliIO } from './io.mts'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { lstatSync, readFileSync, readlinkSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { linkedComponent } from './files.mts'
 import { lexmitConfig } from './config.mts'
 import { createGitRunner, type GitRunner } from './git.mts'
 
@@ -36,10 +37,16 @@ function parseStatus(text: string) {
 }
 
 function contentHash(cwd: string, path: string) {
+    // Git can report a deleted file under a directory replaced by a symlink. Count it as absent
+    // to keep reads inside the checkout. Hash a symlink's link text because Git stores that text.
+    if (linkedComponent(cwd, dirname(path))) return 'absent'
+    const file = join(cwd, path)
     try {
-        return createHash('sha256')
-            .update(readFileSync(join(cwd, path)))
+        const link = lstatSync(file).isSymbolicLink()
+        const hash = createHash('sha256')
+            .update(link ? readlinkSync(file, 'buffer') : readFileSync(file))
             .digest('hex')
+        return link ? `link:${hash}` : hash
     } catch (error) {
         if (
             error instanceof Error &&

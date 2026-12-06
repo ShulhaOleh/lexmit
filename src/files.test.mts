@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import {
     detectIndent,
+    readUnlinkedFile,
     serializeLocale,
     writeLocaleAtomically,
     writeSerializedFileAtomically,
@@ -136,4 +137,19 @@ test('exclusive temporary creation preserves a colliding file and the destinatio
     assert.equal(fs.readFileSync(path, 'utf8'), 'original')
     assert.equal(fs.readFileSync(temporary, 'utf8'), 'existing temporary content')
     assert.deepEqual(fs.readdirSync(directory).sort(), ['.de.json.fixture.tmp', 'de.json'])
+})
+
+test('the writer refuses a symbolic link, before writing and before the rename', (t) => {
+    const { directory, path } = fixture(t)
+    const outside = join(directory, 'outside.json')
+    fs.writeFileSync(outside, 'outside')
+    fs.symlinkSync(outside, path)
+    assert.throws(() => readUnlinkedFile(path), /de\.json is a symbolic link/u)
+    assert.throws(() => writeSerializedFileAtomically(path, '{}\n'), /de\.json is a symbolic link/u)
+    fs.unlinkSync(path)
+    const swap = () => fs.symlinkSync(outside, path)
+    assert.throws(() => writeSerializedFileAtomically(path, '{}\n', swap), /Failed to replace/u)
+    assert.equal(fs.lstatSync(path).isSymbolicLink(), true)
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'outside')
+    assert.deepEqual(fs.readdirSync(directory).sort(), ['de.json', 'outside.json'])
 })

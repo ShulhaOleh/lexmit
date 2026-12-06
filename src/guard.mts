@@ -1,6 +1,6 @@
 import { errorMessage, type CliIO } from './io.mts'
 import type { TargetValue } from './runtime.mts'
-import { readFileSync } from 'node:fs'
+import { readUnlinkedFile } from './files.mts'
 import { join } from 'node:path'
 import { TARGET_VALUE_KIND } from './runtime.mts'
 import { lexmitConfig, type ResolvedConfig } from './config.mts'
@@ -153,7 +153,7 @@ function readAt(git: NonNullable<WriterOptions['git']>, revision: string, path: 
 
 function readWorking(cwd: string, path: string) {
     try {
-        return readFileSync(join(cwd, path), 'utf8')
+        return readUnlinkedFile(join(cwd, path)).toString('utf8')
     } catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
         throw error

@@ -1,9 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { parseTargetValue, TARGET_VALUE_KIND, type TargetValue } from './runtime.mts'
 import { CONFIG_FILE, lexmitConfig, loadConfig } from './config.mts'
 import { createGitAdapter, GitBlobDecodeError } from './git.mts'
 import { errorMessage } from './io.mts'
+import { readUnlinkedFile } from './files.mts'
 import { findKeyConflict } from './json-keys.mts'
 import {
     acceptedPairExists,
@@ -710,7 +711,7 @@ export function workingTreeSnapshot(
         const path = `${localeDir}/${file}`
         if (!isLocalePath(path, localeDir, localeId)) continue
         blobPaths.set(path, path)
-        const bytes = readFileSync(join(directory, file))
+        const bytes = readUnlinkedFile(join(directory, file))
         try {
             contents.set(path, UTF8_DECODER.decode(bytes))
         } catch (error) {

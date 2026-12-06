@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { linkedComponent } from './files.mts'
 
 export const CONFIG_FILE = 'lexmit.config.json'
 
@@ -47,7 +48,7 @@ function findRepositoryRoot(start: string) {
 
 // Every path is compared as a Git path, against git show and git diff output, so it has to be
 // repository relative with forward slashes and no dot segments, or nothing would ever match it.
-function parseRepositoryPath(key: string, value: unknown) {
+export function parseRepositoryPath(key: string, value: unknown) {
     if (typeof value !== 'string' || value === '') {
         throw new Error(`${CONFIG_FILE}: ${key} must be a non-empty string`)
     }
@@ -147,6 +148,10 @@ export type ResolvedConfig = LexmitConfig & { root: string; i18nDir: string }
 export function loadConfig(start: string): ResolvedConfig {
     const root = findRepositoryRoot(start)
     const config = parseConfig(readFileSync(join(root, CONFIG_FILE), 'utf8'))
+    const linked = linkedComponent(root, config.localeDir)
+    if (linked) {
+        throw new Error(`${CONFIG_FILE}: localeDir goes through the symbolic link '${linked}'`)
+    }
     return { ...config, root, i18nDir: resolve(root, config.localeDir) }
 }
 

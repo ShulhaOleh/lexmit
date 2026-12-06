@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { lexmitConfig } from './config.mts'
 import {
@@ -9,6 +9,7 @@ import {
     type LocaleInspection,
 } from './current.mts'
 import { errorMessage } from './io.mts'
+import { LinkedFileError, readUnlinkedFile } from './files.mts'
 import { findKeyConflict, type KeyConflict } from './json-keys.mts'
 
 export { localeEnglishName, localeNativeName } from './runtime.mts'
@@ -29,9 +30,10 @@ function parseBundle(path: string, localeId: string): unknown {
     let text
     let value
     try {
-        text = UTF8_DECODER.decode(readFileSync(path))
+        text = UTF8_DECODER.decode(readUnlinkedFile(path))
         value = JSON.parse(text)
     } catch (error) {
+        if (error instanceof LinkedFileError) throw error
         throw new Error(`Failed to parse locale '${localeId}' at ${path}`, { cause: error })
     }
     const conflict = findKeyConflict(text)
@@ -105,7 +107,7 @@ export function inspectLocales(i18nDir = lexmitConfig().i18nDir, localeId?: stri
                           detail:
                               error instanceof Error && error.cause instanceof Error
                                   ? error.cause.message
-                                  : undefined,
+                                  : errorMessage(error),
                       }
             )
             locales.push({

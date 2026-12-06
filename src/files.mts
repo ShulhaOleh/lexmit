@@ -22,6 +22,36 @@ export function displayPath(path: string) {
     return relative(process.cwd(), path).replaceAll('\\', '/')
 }
 
+export class LinkedFileError extends Error {
+    constructor(path: string) {
+        super(`${displayPath(path)} is a symbolic link, which lexmit does not follow`)
+        this.name = 'LinkedFileError'
+    }
+}
+
+// Uses lstat from root to find the first symlink prefix. Stops at the first missing segment.
+export function linkedComponent(root: string, path: string) {
+    const segments = path.split('/')
+    for (let end = 1; end <= segments.length; end += 1) {
+        const prefix = segments.slice(0, end).join('/')
+        const stats = fs.lstatSync(resolve(root, prefix), { throwIfNoEntry: false })
+        if (stats === undefined) return undefined
+        if (stats.isSymbolicLink()) return prefix
+    }
+    return undefined
+}
+
+function refuseLink(path: string) {
+    if (fs.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw new LinkedFileError(path)
+    }
+}
+
+export function readUnlinkedFile(path: string) {
+    refuseLink(path)
+    return fs.readFileSync(path)
+}
+
 export function serializeLocale(locale: LocaleBundle, indent = DEFAULT_INDENT): string {
     return `${JSON.stringify(locale, null, indent)}\n`
 }
@@ -33,9 +63,10 @@ export function detectIndent(text: string) {
 // A rewritten file keeps its own indentation, so a project's formatter and lexmit never undo
 // each other's output. A language file that does not exist yet takes the English file's.
 export function localeIndent(filePath: string) {
+    refuseLink(filePath)
     const template = fs.existsSync(filePath) ? filePath : resolve(dirname(filePath), 'en.json')
     if (!fs.existsSync(template)) return DEFAULT_INDENT
-    return detectIndent(fs.readFileSync(template, 'utf8'))
+    return detectIndent(readUnlinkedFile(template).toString('utf8'))
 }
 
 // fs and crypto are called through their module objects so files.test.mts can replace
@@ -47,6 +78,11 @@ export function writeSerializedFileAtomically(
     serialized: string,
     beforeReplace?: () => void
 ): boolean {
+    // A linked parent directory can send the temporary write and rename outside the checkout.
+    // Renaming over a linked file silently replaces the link with a regular file.
+    // Refuse links at either path before writing the temporary file and again before renaming.
+    refuseLink(dirname(filePath))
+    refuseLink(filePath)
     if (fs.existsSync(filePath) && fs.readFileSync(filePath, 'utf8') === serialized) return false
 
     const temporaryPath = resolve(
@@ -72,6 +108,8 @@ export function writeSerializedFileAtomically(
         }
     }
     try {
+        refuseLink(dirname(filePath))
+        refuseLink(filePath)
         fs.renameSync(temporaryPath, filePath)
     } catch (error) {
         try {

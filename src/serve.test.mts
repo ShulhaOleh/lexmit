@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs, {
+    lstatSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
     type PathOrFileDescriptor,
 } from 'node:fs'
@@ -126,6 +128,40 @@ test('review and translate report a broken locale file the same way', async () =
             }
         }
         await server.close()
+    })
+})
+
+test('a linked locale file is refused, not read or replaced', async () => {
+    await withRepo({ title: 'Mods' }, {}, async (cwd) => {
+        const outside = mkdtempSync(join(tmpdir(), 'lexmit-serve-outside-'))
+        try {
+            const server = startServer(cwd)
+            const listed = (await server.send('translate.list', { locale: 'de' })).result
+            const path = join(cwd, 'locales', 'de.json')
+            writeFileSync(join(outside, 'de.json'), '{"title":"OUTSIDE"}')
+            rmSync(path)
+            symlinkSync(join(outside, 'de.json'), path)
+            const { error } = await server.send('translate.list', { locale: 'de' })
+            assert.equal(error.code, 'locale-invalid')
+            assert.match(error.message, /de\.json is a symbolic link/u)
+            assert.doesNotMatch(error.message, /OUTSIDE/u)
+            const drafts = [{ key: 'title', text: 'Titel' }]
+            const saved = await server.send('translate.save', {
+                locale: 'de',
+                snapshot: listed.snapshot,
+                drafts,
+            })
+            assert.equal(saved.error.code, 'snapshot-stale')
+            rmSync(join(cwd, 'locales', 'en.json'))
+            symlinkSync(join(outside, 'de.json'), join(cwd, 'locales', 'en.json'))
+            const english = await server.send('translate.list', { locale: 'de' })
+            assert.match(english.error.message, /en\.json is a symbolic link/u)
+            await server.close()
+            assert.equal(lstatSync(path).isSymbolicLink(), true)
+            assert.equal(readFileSync(join(outside, 'de.json'), 'utf8'), '{"title":"OUTSIDE"}')
+        } finally {
+            rmSync(outside, { recursive: true, force: true })
+        }
     })
 })
 
@@ -487,3 +523,47 @@ test(
         })
     }
 )
+
+test('listing never reads a linked locale file', { skip: !rebindsBuiltins }, async () => {
+    await withRepo({ title: 'Mods' }, {}, async (cwd) => {
+        const path = join(cwd, 'locales', 'de.json')
+        rmSync(path)
+        symlinkSync(join(cwd, 'lexmit.config.json'), path)
+        const read = fs.readFileSync
+        const paths: string[] = []
+        fs.readFileSync = ((file: PathOrFileDescriptor, ...rest: unknown[]) => {
+            paths.push(String(file))
+            return (read as (...args: unknown[]) => unknown)(file, ...rest)
+        }) as typeof fs.readFileSync
+        syncBuiltinESMExports()
+        let response
+        try {
+            response = sendInProcess(cwd, 'translate.list', { locale: 'de' })
+        } finally {
+            fs.readFileSync = read
+            syncBuiltinESMExports()
+        }
+        assert.equal(response.error?.code, 'locale-invalid')
+        assert.equal(paths.includes(path), false)
+    })
+})
+
+test('a linked config still makes a listed snapshot stale when it changes', async () => {
+    await withRepo({ title: 'Mods' }, {}, async (cwd) => {
+        const config = join(cwd, 'lexmit.config.json')
+        const target = join(cwd, 'config-target.json')
+        fs.renameSync(config, target)
+        symlinkSync(target, config)
+        const server = startServer(cwd)
+        const listed = (await server.send('translate.list', { locale: 'de' })).result
+        writeFileSync(target, `${readFileSync(target, 'utf8')}\n`)
+        const drafts = [{ key: 'title', text: 'Titel' }]
+        const saved = await server.send('translate.save', {
+            locale: 'de',
+            snapshot: listed.snapshot,
+            drafts,
+        })
+        assert.equal(saved.error.code, 'snapshot-stale')
+        await server.close()
+    })
+})

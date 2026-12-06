@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import test from 'node:test'
 import { CONFIG_FILE, parseConfig } from './config.mts'
 import { parseInitArgs, runInit } from './init.mts'
@@ -527,4 +535,24 @@ test('an earlier config commit is named correctly under a UTF-16 log encoding', 
             result.stdout
         )
     })
+})
+
+test('init refuses a linked locale folder before reading it', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'lexmit-init-outside-'))
+    try {
+        writeFileSync(join(outside, 'en.json'), json({ greet: 'Hello' }))
+        const files = { 'README.md': README, 'package.json': PINNED }
+        await withRepo(files, async (cwd) => {
+            symlinkSync(outside, join(cwd, 'locales'))
+            const result = await init(cwd, ['--no-prompt', '--locale-dir', 'locales'])
+            assert.notEqual(result.status, 0)
+            assert.match(result.stderr, /locales is a symbolic link/u)
+            assert.equal(existsSync(join(cwd, CONFIG_FILE)), false)
+            const escaped = await init(cwd, ['--no-prompt', '--locale-dir', relative(cwd, outside)])
+            assert.match(escaped.stderr, /localeDir must be a repository relative path/u)
+            assert.doesNotMatch(escaped.stderr, /en\.json/u)
+        })
+    } finally {
+        rmSync(outside, { recursive: true, force: true })
+    }
 })
