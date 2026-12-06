@@ -1,4 +1,5 @@
 import { errorMessage, withPrompt, type Ask, type CliIO, type CliOutput } from './io.mts'
+import type { LocaleIssue } from './current.mts'
 import type { LocaleBundle } from './files.mts'
 import type { HistoryAnalysis, HistoryOptions } from './history.mts'
 import type { HistorySnapshot } from './history-events.mts'
@@ -60,11 +61,13 @@ export const REVIEW_ACTION = Object.freeze({
 
 export class I18nReviewValidationError extends Error {
     errors: string[]
+    issues: LocaleIssue[] | undefined
 
-    constructor(errors: string[]) {
+    constructor(errors: string[], issues?: LocaleIssue[]) {
         super(['validation failed:', ...errors.map((error) => `  ${error}`)].join('\n'))
         this.name = 'I18nReviewValidationError'
         this.errors = errors
+        this.issues = issues
     }
 }
 
@@ -258,10 +261,14 @@ function blockingReviewIssues(
         ) {
             continue
         }
-        const key = issue.key ? ` key '${issue.key}'` : ''
-        problems.push(issue.message ?? `'${locale.id}'${key}: ${issue.detail ?? issue.type}`)
+        problems.push(issueLine(locale.id, issue))
     }
     return problems
+}
+
+function issueLine(localeId: string, issue: LocaleIssue) {
+    const key = issue.key ? ` key '${issue.key}'` : ''
+    return issue.message ?? `'${localeId}'${key}: ${issue.detail ?? issue.type}`
 }
 
 function targetLocale(inspection: Inspection, localeId: string) {
@@ -343,6 +350,12 @@ export function prepareI18nReview(
     }
 
     const locale = targetLocale(inspection, options.localeId)
+    // Report the same locale-invalid issues as translate for symlinks, read errors, and bad JSON
+    // (including duplicate keys). Replay can fail first with a less precise error.
+    if (locale.bundle === undefined) {
+        const lines = locale.issues.map((issue) => issueLine(locale.id, issue))
+        throw new I18nReviewValidationError(lines, locale.issues)
+    }
 
     const committedHistory = analyzeCommittedHistory({
         cwd,

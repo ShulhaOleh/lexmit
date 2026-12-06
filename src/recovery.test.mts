@@ -364,7 +364,7 @@ test('unreadable current UTF-8 cannot become an accepting target edit or reach a
     assert.throws(() => checkI18nSemantics(options), /Invalid UTF-8 locale file/)
     assert.throws(
         () => prepareI18nReview({ ...options, localeId: 'de' }),
-        /Invalid UTF-8 locale file/
+        /validation failed:\n {2}'de': .*utf-8/
     )
     let writes = 0
     assert.throws(

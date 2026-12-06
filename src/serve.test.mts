@@ -108,6 +108,27 @@ test('serve without --stdio prints its usage and exits 2', () => {
     assert.equal(result.stderr, 'Usage: lexmit serve --stdio\n')
 })
 
+test('review and translate report a broken locale file the same way', async () => {
+    await withRepo({ title: 'Mods', other: 'O' }, { title: 'Mods', other: 'O2' }, async (cwd) => {
+        const server = startServer(cwd)
+        const key = 'title\\nNext: section'
+        for (const [text, type] of [
+            [`{"${key}":"X","${key}":"Y","title":"T","other":"O2"}`, 'duplicate-key'],
+            ['{"title":"X",}', 'invalid-json'],
+        ]) {
+            writeFileSync(join(cwd, 'locales', 'de.json'), text!)
+            for (const method of ['review.list', 'translate.list']) {
+                const { error } = await server.send(method, { locale: 'de' })
+                assert.equal(error.code, 'locale-invalid')
+                assert.equal(error.details.issues[0].type, type)
+                assert.doesNotMatch(error.message, /lexmit translate/u)
+                if (type === 'duplicate-key') assert.match(error.message, /Next: section/u)
+            }
+        }
+        await server.close()
+    })
+})
+
 test('bad requests get errors and the server keeps going', async () => {
     await withRepo({ title: 'Mods' }, {}, async (cwd) => {
         const server = startServer(cwd)

@@ -291,7 +291,7 @@ function formatLocaleIssue(issue: LocaleIssue, localeName: string) {
     }
 }
 
-export function formatLocaleReport(inspection: Inspection, localeId: string) {
+export function formatLocaleReport(inspection: Inspection, localeId: string, includeNext = true) {
     const locale = translationLocale(inspection, localeId)
     const localeName = localeNativeName(locale.id)
     const percentage = formatPercentage(locale.translatedCount, locale.totalCount)
@@ -319,10 +319,10 @@ export function formatLocaleReport(inspection: Inspection, localeId: string) {
         lines.push('', 'English source warning', ...formatLocaleIssue(warning, 'English'))
     }
     lines.push('', coverage, missing)
-    if (locale.missingKeys.length > 0) lines.push(`Next: lexmit translate ${locale.id}`)
-    if (locale.pendingCount > 0) {
-        lines.push(`Review pending: ${locale.pendingCount}`, `Next: lexmit review ${locale.id}`)
-    }
+    if (includeNext && locale.missingKeys.length > 0)
+        lines.push(`Next: lexmit translate ${locale.id}`)
+    if (locale.pendingCount > 0) lines.push(`Review pending: ${locale.pendingCount}`)
+    if (includeNext && locale.pendingCount > 0) lines.push(`Next: lexmit review ${locale.id}`)
     if (locale.pendingPlaceholderIncompatibleCount > 0) {
         lines.push(
             `English fallback: ${locale.pendingPlaceholderIncompatibleCount} pending translation(s)`
@@ -832,7 +832,11 @@ type TranslationPreflight =
 // A target that fails to parse shows every key as missing, so a save after it would overwrite
 // the file. lexmit translate refuses a locale with structural issues before asking anything,
 // and so does every other caller of this function.
-export function translationPreflight(localeId: string, i18nDir: string): TranslationPreflight {
+export function translationPreflight(
+    localeId: string,
+    i18nDir: string,
+    includeNext = true
+): TranslationPreflight {
     try {
         validateLocaleId(localeId)
     } catch (error) {
@@ -866,7 +870,7 @@ export function translationPreflight(localeId: string, i18nDir: string): Transla
 
     const locale = translationLocale(inspection, localeId)
     if (locale.issues.length > 0) {
-        const message = formatLocaleReport(inspection, locale.id)
+        const message = formatLocaleReport(inspection, locale.id, includeNext)
         return { ok: false, code: 'locale-invalid', message, exitCode: 1, issues: locale.issues }
     }
     return { ok: true, inspection, locale, localePath }

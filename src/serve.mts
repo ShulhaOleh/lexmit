@@ -49,7 +49,8 @@ function errorCode(error: unknown): { code: string; message: string; details?: o
         return { code: error.reason, message: error.message }
     }
     if (error instanceof I18nReviewValidationError) {
-        return { code: 'locale-invalid', message: error.message, details: { errors: error.errors } }
+        const details = { errors: error.errors, issues: error.issues }
+        return { code: 'locale-invalid', message: error.message, details }
     }
     if (error instanceof GitCommandError) {
         const details = { args: error.args, status: error.status ?? null }
@@ -186,7 +187,7 @@ function plannedOrStale<T>(cwd: string, localeId: string, snapshot: string, plan
 
 function translation(cwd: string, localeId: string) {
     const { i18nDir } = repository(cwd)
-    const preflight = translationPreflight(localeId, i18nDir)
+    const preflight = translationPreflight(localeId, i18nDir, false)
     if (!preflight.ok) {
         const details = preflight.issues ? { issues: preflight.issues } : undefined
         throw new RequestError(preflight.code, preflight.message, details)
