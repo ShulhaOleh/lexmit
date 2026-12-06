@@ -8,7 +8,7 @@ import { lexmitConfig } from './config.mts'
 import { inspectLocales, SOURCE_LOCALE } from './inspection.mts'
 import { flattenBundle } from './current.mts'
 import { errorMessage } from './io.mts'
-import { createGitAdapter, gitEnv } from './git.mts'
+import { createGitAdapter, gitEnv, gitExecutable } from './git.mts'
 import { resolveHistoryBaseline } from './history.mts'
 
 type GitHubCommit = {
@@ -27,7 +27,8 @@ export function gitLocaleReader(root: string, localeDir: string): ReadLocale {
         const path = `${localeDir}/${localeId}.json`
         let listed
         try {
-            listed = execFileSync('git', ['ls-tree', '-r', '--name-only', revision, '--', path], {
+            const args = ['ls-tree', '-r', '--name-only', revision, '--', path]
+            listed = execFileSync(gitExecutable(), args, {
                 cwd: root,
                 encoding: 'utf8',
                 env: gitEnv(),
@@ -36,7 +37,7 @@ export function gitLocaleReader(root: string, localeDir: string): ReadLocale {
             throw new Error(`Could not inspect Git revision '${revision}'`, { cause: error })
         }
         if (listed.trim().length === 0) return undefined
-        return execFileSync('git', ['show', `${revision}:${path}`], {
+        return execFileSync(gitExecutable(), ['show', `${revision}:${path}`], {
             cwd: root,
             encoding: 'utf8',
             env: gitEnv(),
@@ -354,7 +355,7 @@ export async function updateTranslationContributors() {
     }
 
     const { root, localeDir } = lexmitConfig()
-    const revision = execFileSync('git', ['rev-parse', '--verify', 'HEAD^{commit}'], {
+    const revision = execFileSync(gitExecutable(), ['rev-parse', '--verify', 'HEAD^{commit}'], {
         cwd: root,
         encoding: 'utf8',
         env: gitEnv(),

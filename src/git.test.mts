@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, renameSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { createGitAdapter } from './git.mts'
+import { createGitAdapter, gitExecutable } from './git.mts'
 import { analyzeCommittedHistory, type HistoryGit } from './history.mts'
 
 function git(cwd: string, args: string[]) {
@@ -125,3 +125,15 @@ for (const [name, output] of [
         )
     })
 }
+
+test('on Windows Git is found only in absolute PATH folders', () => {
+    const anything = () => true
+    const unsafe = '.;tools;\\Git\\cmd;\\\;\\\\server;C:'
+    assert.throws(() => gitExecutable('win32', unsafe, anything), /Git was not found/u)
+    const quoted = (candidate: string) => candidate === 'C:\\Tools;Git\\cmd\\git.exe'
+    assert.equal(
+        gitExecutable('win32', '.;"C:\\Tools;Git\\cmd"', quoted),
+        'C:\\Tools;Git\\cmd\\git.exe'
+    )
+    assert.equal(gitExecutable('win32', '//server/share', anything), '\\\\server\\share\\git.exe')
+})

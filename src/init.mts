@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
 import { CONFIG_FILE, parseConfig } from './config.mts'
-import { gitEnv } from './git.mts'
+import { gitEnv, gitExecutable } from './git.mts'
 import { errorMessage, withPrompt } from './io.mts'
 import { inspectLocales } from './inspection.mts'
 import { checkAdoptingTree } from './verify.mts'
@@ -144,7 +144,7 @@ type PlanContext = {
 }
 
 function git(cwd: string, args: string[]) {
-    return execFileSync('git', args, {
+    return execFileSync(gitExecutable(), args, {
         cwd,
         encoding: 'utf8',
         env: gitEnv(),

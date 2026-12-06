@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync, statSync } from 'node:fs'
+import { resolve, win32 } from 'node:path'
 
 // The whole history engine reaches Git through this module. Everything above it works on
 // plain snapshots, so transition analysis stays pure and tests can count how often blobs
@@ -66,11 +66,32 @@ export function gitEnv(env: NodeJS.ProcessEnv = process.env) {
     }
     return { ...env, ...config, GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1' }
 }
+// On Windows, Bun 1.4.5 and Node's libuv check the child's working directory before PATH
+// for a bare program name. lexmit runs Git from the checkout, so a committed git.exe could
+// run first. Bun can also pick up git.cmd or git.bat.
+// Take the first git.exe from a PATH entry with a drive letter and separator (C:\Git\cmd)
+// or a UNC path (\\server\share). Skip entries like '.', 'Git\cmd', and '\Git\cmd',
+// which depend on the working directory or current drive.
+// If none is found, throw. On other platforms, let PATH resolve the bare name.
+export function gitExecutable(
+    platform: string = process.platform,
+    searchPath = process.env.PATH ?? '',
+    isFile = (candidate: string) => statSync(candidate, { throwIfNoEntry: false })?.isFile()
+) {
+    if (platform !== 'win32') return 'git'
+    for (const entry of searchPath.match(/(?:[^;"]|"[^"]*")+/gu) ?? []) {
+        const directory = entry.replaceAll('"', '')
+        if (!/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+)/u.test(directory)) continue
+        const candidate = win32.join(directory, 'git.exe')
+        if (isFile(candidate)) return candidate
+    }
+    throw new Error('Git was not found in an absolute PATH folder')
+}
 
 export function createGitRunner(cwd: string): GitRunner {
     return function run(args, { input, expectedExitCodes = [] } = {}) {
         try {
-            const stdout = execFileSync('git', args, {
+            const stdout = execFileSync(gitExecutable(), args, {
                 cwd,
                 env: gitEnv(),
                 input,
