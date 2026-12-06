@@ -272,7 +272,7 @@ export function inspectTranslationBundle(
             continue
         }
 
-        const message = `'${id}' key '${key}' has interpolation vars [${placeholder.unexpected.join(',')}], expected [${placeholder.missing.join(',')}]`
+        const message = `'${id}' key '${key}' has missing interpolation vars [${placeholder.missing.join(',')}] and unexpected interpolation vars [${placeholder.unexpected.join(',')}]`
         errors.push(message)
         issues.push({ type: 'placeholder', ...placeholder, message })
     }
