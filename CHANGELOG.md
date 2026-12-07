@@ -5,6 +5,13 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 ## Unreleased
 
+### Added
+
+- Added an optional locale argument to limit lexmit sync to one language.
+- Added accepted.list, accepted.validate and accepted.save for edits in serve.
+- Added verbatim placeholder tokens to translate.list and review.list.
+- Added placeholderTokens to the runtime.
+
 ### Fixed
 
 - Fixed placeholder checks passing when braces differ from English.
