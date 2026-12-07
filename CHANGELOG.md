@@ -11,13 +11,21 @@ GitHub Release notes, so entries are written for someone upgrading.
 - Added accepted.list, accepted.validate and accepted.save for edits in serve.
 - Added verbatim placeholder tokens to translate.list and review.list.
 - Added placeholderTokens to the runtime.
+- Added lexmit --version and serve info for package version and methods.
+- Added pairs to review.list and accepted.list for singular/plural keys.
+
+### Changed
+
+- Match English braces or check/verify now fail and runtime uses English.
+- lexmit review shows lexmit sync \<locale> in its marker commit prompt.
 
 ### Fixed
 
-- Fixed placeholder checks passing when braces differ from English.
 - Fixed verify --synchronized accepting dotted/nested key mismatches.
 - Fixed check and verify hiding duplicate keys on replay value errors.
 - Fixed serve reviews to return locale-invalid for bad target JSON or duplicate keys.
+- Fixed stale/orphaned scaffolds blocking missing/translate/translate.list.
+- Fixed check suggesting translation for scaffolds on deleted English keys.
 
 ### Security
 
