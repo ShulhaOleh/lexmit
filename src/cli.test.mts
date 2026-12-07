@@ -196,6 +196,8 @@ function reviewCandidate(key: string, target = 'X', compatible = true): Candidat
         placeholderCompatible: compatible,
         missingPlaceholders: [],
         unexpectedPlaceholders: [],
+        missingPlaceholderTokens: [],
+        unexpectedPlaceholderTokens: [],
         // reviewFixture stores every candidate with its marker, so Keep is available.
         materialized: true,
     }

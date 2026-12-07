@@ -23,7 +23,7 @@ export type TargetValue =
 // Match the full brace run so translations must preserve the braces used in English.
 // {version}, {{version}}, {{{version}}} and {{version} are distinct tokens.
 // Changing the braces leaves an English token missing and adds an unexpected one.
-function placeholderTokens(text: string): string[] {
+export function placeholderTokens(text: string): string[] {
     return [...text.matchAll(/\{+\w+\}+/g)].map((match) => match[0]).sort()
 }
 

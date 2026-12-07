@@ -208,6 +208,7 @@ test('translate returns placeholder problems as data and saves a pair only with 
             positions: { countSingle: 3, count: 2 },
             source: { countSingle: 'One mod', count: '{count} mods' },
             placeholders: { countSingle: [], count: ['count'] },
+            placeholderTokens: { countSingle: [], count: ['{count}'] },
         })
 
         const invalid = await server.send('translate.validate', {
@@ -272,6 +273,39 @@ test('translate returns placeholder problems as data and saves a pair only with 
         )
         await server.close()
     })
+})
+
+test('lists give placeholder tokens with the braces English uses', async () => {
+    await withRepo(
+        { a: 'Version {{version}} by {name}', b: 'Hi {x}' },
+        { b: 'Hallo {x}' },
+        async (cwd) => {
+            const server = startServer(cwd)
+            const missing = (await server.send('translate.list', { locale: 'de' })).result
+            assert.deepEqual(missing.entries[0].placeholders, { a: ['name', 'version'] })
+            assert.deepEqual(missing.entries[0].placeholderTokens, {
+                a: ['{name}', '{{version}}'],
+            })
+
+            writeLocale(cwd, 'en', { a: 'Version {{version}} by {name}', b: 'Hi {{x}}' })
+            commit(cwd, 'change braces')
+            const review = (await server.send('review.list', { locale: 'de' })).result
+            assert.equal(review.entries[0].key, 'b')
+            assert.deepEqual(review.entries[0].placeholderTokens, ['{{x}}'])
+            assert.deepEqual(review.entries[0].placeholders, {
+                missing: ['x'],
+                unexpected: ['x'],
+                missingTokens: ['{{x}}'],
+                unexpectedTokens: ['{x}'],
+                compatible: false,
+            })
+            assert.deepEqual(review.entries[0].keep, {
+                available: false,
+                reason: 'placeholder-mismatch',
+            })
+            await server.close()
+        }
+    )
 })
 
 test('review refuses a Keep that leaves Git no change, accepts it once the marker is committed, and Skip writes nothing', async () => {

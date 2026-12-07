@@ -17,7 +17,7 @@ import {
     prepareI18nReview,
     REVIEW_ACTION,
 } from './review.mts'
-import { placeholderContract, TARGET_VALUE_KIND } from './runtime.mts'
+import { placeholderContract, placeholderTokens, TARGET_VALUE_KIND } from './runtime.mts'
 import { translationPreflight } from './translate.mts'
 import { planTranslation, translationUnits, type TranslationPlan } from './translation-work.mts'
 
@@ -246,8 +246,12 @@ function listTranslation(cwd: string, params: Params) {
         const placeholders = Object.fromEntries(
             keys.map((key) => [key, placeholderContract(inspection.sourceStrings[key]!)])
         )
+        const tokens = Object.fromEntries(
+            keys.map((key) => [key, placeholderTokens(inspection.sourceStrings[key]!)])
+        )
         const entry: Record<string, unknown> = { kind: unit.kind, keys, positions, source }
         entry.placeholders = placeholders
+        entry.placeholderTokens = tokens
         if (unit.kind === 'single' && unit.counterpart) {
             const value = locale.targetValues[unit.counterpart]
             if (
@@ -325,9 +329,12 @@ function listReview(cwd: string, params: Params) {
         source: candidate.currentSourceText,
         lastAcceptedSource: candidate.lastAcceptedSourceText,
         target: candidate.currentTargetText,
+        placeholderTokens: placeholderTokens(candidate.currentSourceText),
         placeholders: {
             missing: candidate.missingPlaceholders,
             unexpected: candidate.unexpectedPlaceholders,
+            missingTokens: candidate.missingPlaceholderTokens,
+            unexpectedTokens: candidate.unexpectedPlaceholderTokens,
             compatible: candidate.placeholderCompatible,
         },
         unicode: inspectUnicode(candidate.currentTargetText),

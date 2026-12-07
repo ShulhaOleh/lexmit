@@ -83,6 +83,8 @@ function placeholderStatus(sourceText: string, targetText: string) {
     return {
         missing: placeholderNames(missing),
         unexpected: placeholderNames(unexpected),
+        missingTokens: missing,
+        unexpectedTokens: unexpected,
         compatible: missing.length === 0 && unexpected.length === 0,
     }
 }
@@ -128,6 +130,8 @@ export function buildReviewCandidates(
             placeholderCompatible: placeholders.compatible,
             missingPlaceholders: placeholders.missing,
             unexpectedPlaceholders: placeholders.unexpected,
+            missingPlaceholderTokens: placeholders.missingTokens,
+            unexpectedPlaceholderTokens: placeholders.unexpectedTokens,
         })
     }
     return candidates
