@@ -140,7 +140,10 @@ export function buildReviewCandidates(
 
 function acceptanceRecordingInstruction(candidate: Candidate) {
     const remediation = candidate.evidenceIncomplete ? 'commit-explicit-marker' : 'sync-and-commit'
-    return { remediation, instruction: ACCEPTANCE_INSTRUCTIONS[remediation] } as const
+    return {
+        remediation,
+        instruction: acceptanceInstruction(remediation, candidate.locale),
+    } as const
 }
 
 // review.test.mts enforces normalized edits and committed marker removal.
@@ -180,13 +183,17 @@ export function reviewEditFindings(candidate: Candidate, targetText: string): Re
     return problems
 }
 
-const ACCEPTANCE_INSTRUCTIONS = {
-    'commit-explicit-marker':
-        'First commit an explicit review marker for this key, then review it again.',
-    'sync-and-commit': 'Run lexmit sync and commit the review marker first.',
-} as const
+function acceptanceInstruction(
+    remediation: 'sync-and-commit' | 'commit-explicit-marker',
+    localeId: string
+) {
+    if (remediation === 'commit-explicit-marker') {
+        return 'First commit an explicit review marker for this key, then review it again.'
+    }
+    return `Run lexmit sync ${localeId} and commit the review marker first.`
+}
 
-function formatReviewProblem(problem: ReviewProblem) {
+function formatReviewProblem(problem: ReviewProblem, localeId: string) {
     switch (problem.code) {
         case 'empty-target':
             return 'Target text must not be empty.'
@@ -207,13 +214,15 @@ function formatReviewProblem(problem: ReviewProblem) {
         case 'no-acceptance-diff':
             return (
                 'This is canonically identical to the committed value, so Git would record no acceptance. ' +
-                ACCEPTANCE_INSTRUCTIONS[problem.remediation]
+                acceptanceInstruction(problem.remediation, localeId)
             )
     }
 }
 
 export function reviewEditProblems(candidate: Candidate, targetText: string) {
-    return reviewEditFindings(candidate, targetText).map(formatReviewProblem)
+    return reviewEditFindings(candidate, targetText).map((problem) =>
+        formatReviewProblem(problem, candidate.locale)
+    )
 }
 
 export function applyReviewAction(
@@ -563,7 +572,9 @@ export async function reviewLocaleSession({
                 continue
             }
             if (plan.kind === 'invalid') {
-                throw new I18nReviewValidationError(plan.problems.map(formatReviewProblem))
+                throw new I18nReviewValidationError(
+                    plan.problems.map((problem) => formatReviewProblem(problem, candidate.locale))
+                )
             }
 
             write(review.localePath, plan.bundle)

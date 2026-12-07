@@ -351,7 +351,7 @@ test('review surfaces an unwritten Review and refuses a Keep that Git could not 
         )
         // Nor can an Edit that retypes the committed text sneak past that.
         assert.deepEqual(reviewEditProblems(before.candidates[0]!, 'Hallo'), [
-            'This is canonically identical to the committed value, so Git would record no acceptance. Run lexmit sync and commit the review marker first.',
+            'This is canonically identical to the committed value, so Git would record no acceptance. Run lexmit sync de and commit the review marker first.',
         ])
         // Editing writes real new text, so it needs no marker first.
         assert.deepEqual(
@@ -433,7 +433,7 @@ test('an uncommitted sync does not make a Keep recordable', () => {
             /no acceptance could be recorded/u
         )
         assert.deepEqual(reviewEditProblems(candidate, 'Hallo'), [
-            'This is canonically identical to the committed value, so Git would record no acceptance. Run lexmit sync and commit the review marker first.',
+            'This is canonically identical to the committed value, so Git would record no acceptance. Run lexmit sync de and commit the review marker first.',
         ])
         // A real edit is recordable even before the marker is committed.
         assert.deepEqual(reviewEditProblems(candidate, 'Willkommen'), [])
