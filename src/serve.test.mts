@@ -424,9 +424,17 @@ test(
         await withRepo({ title: 'Mods' }, {}, async (cwd) => {
             const binary = join(mkdtempSync(join(tmpdir(), 'lexmit-binary-')), 'lexmit')
             try {
-                execFileSync('bun', ['build', '--compile', CLI, '--outfile', binary], {
+                const flags = ['--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig']
+                execFileSync('bun', ['build', '--compile', ...flags, CLI, '--outfile', binary], {
                     stdio: 'pipe',
                 })
+                // Without these flags, Bun 1.4.5 runs the repository's bunfig.toml preload
+                // in the sidecar. The preload leaves a file so the test can detect it.
+                writeFileSync(join(cwd, 'bunfig.toml'), 'preload = ["./preload.ts"]\n')
+                writeFileSync(
+                    join(cwd, 'preload.ts'),
+                    'require("node:fs").writeFileSync("preloaded", "")\n'
+                )
                 const server = startServer(cwd, [binary])
                 const listed = await server.send('translate.list', { locale: 'de' })
                 assert.equal(listed.result.entries.length, 1)
@@ -445,6 +453,7 @@ test(
                     .split('\n')
                     .find((line) => line.startsWith('lexmit '))
                 assert.equal(versionLine?.split(/\s+/u)[1], VERSION)
+                assert.equal(readdirSync(cwd).includes('preloaded'), false)
             } finally {
                 rmSync(join(binary, '..'), { recursive: true, force: true })
             }
