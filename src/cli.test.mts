@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { formatMissingReport, inspectLocales, runCheckI18n, runI18nCli } from './translate.mts'
 import { formatSyncSummary, SYNC_OPERATION } from './sync.mts'
 import { reviewLocaleSession, type Candidate } from './review.mts'
@@ -42,11 +44,34 @@ test('help leads with workflow grammar and grouped public commands', () => {
         output,
         /^lexmit translation CLI\n\n! {2}translate this\n\? {2}review this\nno prefix {2}accepted translation/u
     )
-    assert.match(output, /Inspect[\s\S]*lexmit status[\s\S]*lexmit missing/u)
+    assert.match(output, /Inspect[\s\S]*lexmit --version[\s\S]*lexmit status[\s\S]*lexmit missing/u)
     assert.match(output, /Prepare[\s\S]*lexmit fill[\s\S]*lexmit sync/u)
     assert.match(output, /Translate[\s\S]*lexmit translate[\s\S]*lexmit review/u)
     assert.doesNotMatch(output, /node scripts\//u)
     assert.equal(stderr.value(), '')
+})
+
+test('--version prints the package version and takes no arguments', () => {
+    const cli = fileURLToPath(new URL('./cli.mts', import.meta.url))
+    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    const cwd = mkdtempSync(join(tmpdir(), 'lexmit-version-'))
+    try {
+        const version = spawnSync(process.execPath, [cli, '--version'], { cwd, encoding: 'utf8' })
+        assert.deepEqual(
+            [version.status, version.stdout, version.stderr],
+            [0, `${manifest.version}\n`, '']
+        )
+        const extra = spawnSync(process.execPath, [cli, '--version', 'x'], {
+            cwd,
+            encoding: 'utf8',
+        })
+        assert.deepEqual(
+            [extra.status, extra.stdout, extra.stderr],
+            [2, '', 'Usage: lexmit --version\n']
+        )
+    } finally {
+        rmSync(cwd, { recursive: true, force: true })
+    }
 })
 
 test('missing report is numbered and offers only a conditional translate action', () => {

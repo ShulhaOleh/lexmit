@@ -147,6 +147,7 @@ that no longer corresponds to a locale. Other files in `legend` are left alone.
 | ----------------------------- | ------------------------------------------------------- |
 | `lexmit init`                 | Set up lexmit in a repository                           |
 | `lexmit help`                 | Show the translator workflow                            |
+| `lexmit --version`            | Print the installed lexmit version                      |
 | `lexmit status`               | Coverage for every language, from the stored markers    |
 | `lexmit check [locale]`       | Validate all locales, or English and the named locale   |
 | `lexmit missing <locale>`     | List missing keys with their English text               |

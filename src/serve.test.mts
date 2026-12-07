@@ -197,6 +197,33 @@ test('bad requests get errors and the server keeps going', async () => {
     })
 })
 
+test('info gives the version and every method, with no project around it', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'lexmit-serve-info-'))
+    try {
+        const server = startServer(cwd)
+        assert.deepEqual((await server.send('info')).result, {
+            version: VERSION,
+            methods: [
+                'info',
+                'translate.list',
+                'translate.validate',
+                'translate.save',
+                'review.list',
+                'review.validate',
+                'review.save',
+                'accepted.list',
+                'accepted.validate',
+                'accepted.save',
+            ],
+        })
+        await server.close()
+    } finally {
+        for (const child of children) child.kill()
+        children.clear()
+        rmSync(cwd, { recursive: true, force: true })
+    }
+})
+
 test('translate returns placeholder problems as data and saves a pair only with both forms', async () => {
     const en = { title: 'Mods for {game}', count: '{count} mods', countSingle: 'One mod' }
     await withRepo(en, {}, async (cwd) => {
@@ -614,7 +641,10 @@ test(
                 const server = startServer(cwd, [binary])
                 const listed = await server.send('translate.list', { locale: 'de' })
                 assert.equal(listed.result.entries.length, 1)
+                assert.equal((await server.send('info')).result.version, VERSION)
                 await server.close()
+                const version = execFileSync(binary, ['--version'], { cwd, encoding: 'utf8' })
+                assert.equal(version, `${VERSION}\n`)
                 const status = execFileSync(binary, ['status'], { cwd, encoding: 'utf8' })
                 assert.match(status, /Deutsch \(de\)/u)
                 const check = spawnSync(binary, ['check'], { cwd, encoding: 'utf8' })

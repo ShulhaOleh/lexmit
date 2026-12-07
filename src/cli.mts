@@ -7,7 +7,7 @@ import { runI18nTreeState } from './tree-state.mts'
 import { runI18nWriterGuard } from './guard.mts'
 import { updateTranslationContributors } from './contributors.mts'
 import { runReadmeCommand } from './readme.mts'
-import { runInit } from './init.mts'
+import { runInit, runningVersion } from './init.mts'
 
 type Command = (args: string[]) => number | Promise<number>
 
@@ -18,6 +18,14 @@ function translatorCommand(flag: string): Command {
 
 const COMMANDS: Record<string, Command> = {
     help: translatorCommand('--help'),
+    '--version': (args) => {
+        if (args.length > 0) {
+            process.stderr.write('Usage: lexmit --version\n')
+            return 2
+        }
+        process.stdout.write(`${runningVersion()}\n`)
+        return 0
+    },
     init: (args) => runInit(args),
     status: translatorCommand('--status'),
     check: (args) => runI18nCli(args),

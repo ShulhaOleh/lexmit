@@ -583,6 +583,7 @@ function usageText() {
         '',
         'Inspect',
         '  lexmit help                 Show this workflow guide',
+        '  lexmit --version            Print the installed lexmit version',
         '  lexmit status               Show stored marker coverage for all languages',
         '  lexmit check [locale]       Validate the source or one locale',
         '  lexmit missing <locale>     List missing keys with English source text',

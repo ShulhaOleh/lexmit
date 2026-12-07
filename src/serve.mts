@@ -9,6 +9,7 @@ import { localeIndent, serializeLocale, writeSerializedFileAtomically } from './
 import { createGitAdapter, GitCommandError } from './git.mts'
 import { clearDerivedBaselines, I18nHistoryUnavailableError } from './history.mts'
 import { errorMessage } from './io.mts'
+import { runningVersion } from './init.mts'
 import { SOURCE_LOCALE, validateLocaleId } from './inspection.mts'
 import {
     acceptedEntries,
@@ -413,6 +414,7 @@ function saveAccepted(cwd: string, params: Params) {
 }
 
 const METHODS: Record<string, (cwd: string, params: Params) => unknown> = {
+    info: () => ({ version: runningVersion(), methods: Object.keys(METHODS) }),
     'translate.list': listTranslation,
     'translate.validate': (cwd, params) => planResult(planTranslationRequest(cwd, params).plan),
     'translate.save': saveTranslation,
