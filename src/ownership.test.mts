@@ -210,6 +210,22 @@ test('English changing over a stale scaffold stays replayable and never becomes 
     })
 })
 
+test('a scaffold left on a key English deleted is not counted as missing', async () => {
+    await withRepoAsync(async (cwd) => {
+        const baseline = commit(
+            cwd,
+            { en: { greet: 'Hello', bye: 'Bye' }, de: { greet: 'Hallo', bye: '! Bye' } },
+            'baseline'
+        )
+        commit(cwd, { en: { greet: 'Hello' } }, 'english only')
+
+        const { status, out } = await validate(cwd, baseline)
+        assert.equal(status, 0)
+        assert.match(out, /de: 1\/1 \(100%\), 1 accepted, 0 review, 0 missing/u)
+        assert.doesNotMatch(out, /Next: lexmit translate de/u)
+    })
+})
+
 test('repeated English changes before one bot run keep the original accepted lineage', () => {
     withRepo((cwd) => {
         const baseline = commit(cwd, { en: { greet: 'Hello' }, de: { greet: 'Hallo' } }, 'baseline')

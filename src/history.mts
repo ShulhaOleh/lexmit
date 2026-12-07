@@ -830,8 +830,9 @@ export function summarizeHistory(history: HistoryAnalysis): HistorySummary {
         let accepted = 0
         let pending = 0
         const effective = { accepted: 0, review: 0, missing: 0 }
-        // Keys English declares but this locale has not stored are Missing, so the summary
-        // has to cover the source key set rather than only what the bundle happens to hold.
+        // Build entries for all English and locale keys so English keys absent from the locale
+        // count as Missing. The effective counts cover only keys still in English.
+        // Sync removes any scaffolds left on keys English has deleted.
         const keys = new Set([...snapshot.source.keys(), ...locale.targets.keys()])
         for (const key of keys) {
             const value = locale.targets.get(key)
@@ -854,7 +855,7 @@ export function summarizeHistory(history: HistoryAnalysis): HistorySummary {
                 normalize(entry.checkpoint.targetText) === normalize(canonicalTarget)
             )
             const effectiveState = effectiveStateOf(status, sourceMatchesCheckpoint)
-            effective[effectiveState] += 1
+            if (sourceText !== undefined) effective[effectiveState] += 1
 
             const result: SummaryBase & {
                 effectiveState: EffectiveState
