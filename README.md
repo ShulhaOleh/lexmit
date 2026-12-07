@@ -236,6 +236,9 @@ key as the `push-key` secret if your branch rules allow that key to push.
 [docs/ownership.md](docs/ownership.md) explains who may change what, which check answers which
 question, and why acceptance has to be recorded in Git.
 
+[docs/serve.md](docs/serve.md) describes `lexmit serve --stdio` for apps, including its requests,
+methods, results, error codes, and snapshot rules.
+
 ## Changes
 
 Each version's changes are listed in [CHANGELOG.md](CHANGELOG.md).

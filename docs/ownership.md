@@ -63,9 +63,11 @@ yet to write. Keep and Edit compare the proposed unmarked value with the committ
 Either action needs a change that Git can record, such as removing a committed `? ` marker or
 changing the translated text.
 
-If the translation text is unchanged, removing an uncommitted marker leaves an empty diff.
-To keep that translation, run `lexmit sync`, commit the marker, then review it again. To use new
-text, choose Edit and commit the result.
+If the translation text is unchanged, removing an uncommitted marker leaves an empty diff. To keep
+that translation after an English change, run `lexmit sync <locale>` to sync just that language.
+Commit the marker, then review the translation again. If lexmit asks for an explicit marker because
+of a gap in history, add and commit the `? ` marker yourself. To use new text, choose Edit and
+commit the result.
 
 A Review whose placeholders no longer match English can still be reviewed. Only Keep is
 unavailable there, because keeping text the runtime already replaces with English would accept a
@@ -85,9 +87,9 @@ acceptance, and the key stays Review.
 Before merging the feature branch, merge the base branch into it. The merge records the newer
 English as its own change, so the key is Review again on the branch and `lexmit review` lists it.
 A rebase replays the Keep on top of the newer English, so the translation counts as accepted.
-After merging in the base branch, the target is still unmarked. Run `lexmit sync` and commit the
-`? ` marker to make Keep available. Run `lexmit review` again and choose Keep or Edit. Commit that
-decision on the feature branch before merging it back.
+After merging in the base branch, the target is still unmarked. Run `lexmit sync <locale>` to sync
+just that language, then commit the `? ` marker to make Keep available. Run `lexmit review` again
+and choose Keep or Edit. Commit that decision on the feature branch before merging it back.
 
 ## Why history replay tolerates stale scaffolds
 
@@ -98,6 +100,21 @@ directory, so it has to tolerate that drift in earlier commits.
 a `? ` marker without accepted lineage, and a missing or non-ancestor baseline still fail closed.
 The baseline is the commit that added `lexmit.config.json`, unless `historyBaseline` names
 another.
+
+Translating tolerates stale scaffolds too. `lexmit missing`, `lexmit translate`, and serve's
+`translate.list` show the current English when a scaffold quotes superseded English. They ignore
+valid scaffolds for keys deleted from English. Malformed markers and unsafe Unicode can still block
+the locale. Saving a translation replaces that key's scaffold and removes scaffolds on deleted keys.
+Other stale scaffolds stay in place for `lexmit sync` or the bot. A deleted key with translated text
+still blocks translating because saving would delete that text.
+
+When English changes the placeholders for a key with an unmarked translation, `lexmit check` can
+pass if Git history shows the translation was accepted for older English and now needs Review.
+`lexmit missing`, `lexmit translate`, and `translate.list` validate without replaying history. They
+refuse the locale because the unmarked translation's placeholders differ from the current English.
+Run `lexmit sync <locale>` to write the `? ` marker, then translate the missing keys. The marked
+translation stays in Review. The bot also writes the marker on its next successful run if the
+English is committed on the configured branch.
 
 ## Unreadable historical evidence
 
