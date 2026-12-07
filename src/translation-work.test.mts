@@ -119,6 +119,25 @@ test('a pair plan writes both drafts, skips with no drafts, and refuses one draf
     assert.equal(JSON.stringify(locale), before)
 })
 
+test('a save leaves stale scaffolds to sync and reports only the problems that block it', () => {
+    const files = { count: '{count} Mods', countSingle: 'Ein Mod' }
+    const stale = inspect({ title: '! Mods for an old game', filesSingle: 'Eine Datei' })
+    const pair = translationUnits(stale.locale.missingKeys, stale.inspection.pairedKeys).find(
+        (unit) => unit.kind === 'pair'
+    )!
+    const saved = planTranslation(stale.inspection, stale.locale, pair, files)
+    assert.equal(saved.kind, 'write')
+    if (saved.kind === 'write') assert.equal(saved.bundle.title, '! Mods for an old game')
+
+    const broken = inspect({ title: '! Mods for an old game', filesSingle: 'Eine {count} Datei' })
+    assert.deepEqual(planTranslation(broken.inspection, broken.locale, pair, files), {
+        kind: 'rejected',
+        errors: [
+            "'de' key 'filesSingle' has missing interpolation vars [] and unexpected interpolation vars [{count}]",
+        ],
+    })
+})
+
 test('planning reports invalid drafts per key and refuses keys outside the unit', () => {
     const { inspection, locale } = inspect({})
     const title: TranslationUnit = { kind: 'single', key: 'title', position: 1 }

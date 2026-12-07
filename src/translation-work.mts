@@ -1,7 +1,7 @@
 import { setOwn, type LocaleBundle } from './files.mts'
 import type { LocaleInspection } from './current.mts'
 import type { Inspection } from './inspection.mts'
-import { buildOrderedLocale, inspectTranslationBundle } from './current.mts'
+import { buildOrderedLocale, inspectTranslationBundle, isMechanicalSyncDebt } from './current.mts'
 import { inspectUnicode, type UnicodeFinding } from './diagnostics.mts'
 import { errorMessage } from './io.mts'
 import { parseTargetValue, placeholderTokenDifferences, TARGET_VALUE_KIND } from './runtime.mts'
@@ -163,6 +163,16 @@ export function planTranslation(
         inspection.sourceStrings,
         inspection.sourceKeys
     )
-    if (next.errors.length > 0) return { kind: 'rejected', errors: next.errors }
+    // Other keys may still hold scaffolds that lexmit sync would refresh or remove.
+    // The save can proceed with those scaffolds in place. If we refuse it, report only the
+    // issues that blocked it.
+    if (next.issues.some((issue) => !isMechanicalSyncDebt(next, issue))) {
+        const debt = new Set(
+            next.issues
+                .filter((issue) => isMechanicalSyncDebt(next, issue))
+                .map((issue) => issue.message)
+        )
+        return { kind: 'rejected', errors: next.errors.filter((error) => !debt.has(error)) }
+    }
     return { kind: 'write', bundle, next }
 }

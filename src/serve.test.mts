@@ -275,6 +275,34 @@ test('translate returns placeholder problems as data and saves a pair only with 
     })
 })
 
+test('translate lists and saves past scaffolds left over from an English change', async () => {
+    const en = { first: 'First', second: 'Second', gone: 'Gone' }
+    const de = { first: '! First', second: '! Second', gone: '! Gone' }
+    await withRepo(en, de, async (cwd) => {
+        writeLocale(cwd, 'en', { first: 'New first', second: 'Second' })
+        commit(cwd, 'english')
+        const server = startServer(cwd)
+        const listed = (await server.send('translate.list', { locale: 'de' })).result
+        assert.deepEqual(
+            listed.entries.map((entry: { source: object }) => entry.source),
+            [{ first: 'New first' }, { second: 'Second' }]
+        )
+
+        const saved = await server.send('translate.save', {
+            locale: 'de',
+            snapshot: listed.snapshot,
+            drafts: [{ key: 'second', text: 'Zweite' }],
+        })
+        assert.equal(saved.result.kind, 'saved')
+        assert.deepEqual(JSON.parse(readLocale(cwd, 'de')), { first: '! First', second: 'Zweite' })
+        await server.close()
+
+        commit(cwd, 'translate')
+        const verify = spawnSync(process.execPath, [CLI, 'verify'], { cwd, encoding: 'utf8' })
+        assert.equal(verify.status, 0, verify.stderr)
+    })
+})
+
 test('lists give placeholder tokens with the braces English uses', async () => {
     await withRepo(
         { a: 'Version {{version}} by {name}', b: 'Hi {x}' },

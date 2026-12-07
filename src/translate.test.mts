@@ -920,6 +920,60 @@ test('translate preserves existing values and restores English key order', async
     )
 })
 
+test('missing and translate work past scaffolds that sync would refresh or remove', async () => {
+    await withLocalesAsync(
+        {
+            'en.json': { first: 'New first', second: 'Second', third: 'Third' },
+            'de.json': { first: '! Old first', second: '! Old second', gone: '! Gone' },
+        },
+        async (directory) => {
+            const missing = captureStream()
+            assert.equal(
+                runCheckI18n(['--missing', 'de'], { i18nDir: directory, stdout: missing.stream }),
+                0
+            )
+            assert.match(missing.value(), /1\. first\n {2}English: "New first"/)
+
+            const status = await runI18nCli(['--translate', 'de'], {
+                ask: promptAnswers('', 'Zweite', 'Dritte'),
+                i18nDir: directory,
+                stdout: captureStream().stream,
+            })
+
+            assert.equal(status, 0)
+            assert.deepEqual(JSON.parse(readFileSync(join(directory, 'de.json'), 'utf8')), {
+                first: '! Old first',
+                second: 'Zweite',
+                third: 'Dritte',
+            })
+        }
+    )
+})
+
+test('missing and translate still refuse an obsolete key that holds a translation', async () => {
+    await withLocalesAsync(
+        { 'en.json': { first: 'First' }, 'de.json': { gone: 'Weg' } },
+        async (directory) => {
+            const path = join(directory, 'de.json')
+            const before = readFileSync(path)
+            for (const command of ['--missing', '--translate']) {
+                const stdout = captureStream()
+                const stderr = captureStream()
+                const status = await runI18nCli([command, 'de'], {
+                    ask: promptAnswers('Erste'),
+                    i18nDir: directory,
+                    stdout: stdout.stream,
+                    stderr: stderr.stream,
+                })
+                assert.equal(status, 1, command)
+                assert.equal(stdout.value(), '')
+                assert.match(stderr.value(), /gone:\n {2}key does not exist in en\.json/)
+                assert.deepEqual(readFileSync(path), before)
+            }
+        }
+    )
+})
+
 const transcriptPairSource = { mods: { count: '{count} mods', countSingle: '{count} mod' } }
 
 for (const { name, source, answers, transcript, localeBytes, status = 0, error = '' } of [
