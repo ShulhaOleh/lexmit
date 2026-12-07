@@ -322,10 +322,27 @@ function reviewCandidate(cwd: string, params: Params) {
     return { localeId, prepared, plan }
 }
 
+// Index the same English pairs as translate.list so apps can show both forms across Review and
+// Accepted without applying the xSingle naming rule. A key can be singular in one pair and
+// plural in another, so each entry can carry a list of pairs.
+function pairsByKey(pairedKeys: [string, string][]) {
+    const pairs = new Map<string, { single: string; plural: string }[]>()
+    for (const [plural, single] of pairedKeys) {
+        for (const key of [single, plural]) {
+            pairs.set(key, [...(pairs.get(key) ?? []), { single, plural }])
+        }
+    }
+    return (key: string) => {
+        const found = pairs.get(key)
+        return found ? { pairs: found } : {}
+    }
+}
+
 function listReview(cwd: string, params: Params) {
     const localeId = stringParam(params, 'locale')
     const snapshot = snapshotOf(cwd, localeId)
-    const { candidates } = review(cwd, localeId)
+    const { candidates, inspection } = review(cwd, localeId)
+    const pairsOf = pairsByKey(inspection.pairedKeys)
     const entries = candidates.map((candidate, index) => ({
         key: candidate.key,
         position: index + 1,
@@ -342,6 +359,7 @@ function listReview(cwd: string, params: Params) {
         },
         unicode: inspectUnicode(candidate.currentTargetText),
         keep: keepAvailability(candidate),
+        ...pairsOf(candidate.key),
     }))
     return { snapshot, locale: localeId, entries }
 }
@@ -382,7 +400,8 @@ function acceptedEntry(cwd: string, params: Params) {
 function listAccepted(cwd: string, params: Params) {
     const localeId = stringParam(params, 'locale')
     const snapshot = snapshotOf(cwd, localeId)
-    const { history } = review(cwd, localeId)
+    const { history, inspection } = review(cwd, localeId)
+    const pairsOf = pairsByKey(inspection.pairedKeys)
     const entries = acceptedEntries(history, localeId).map((entry, index) => ({
         key: entry.key,
         position: index + 1,
@@ -390,6 +409,7 @@ function listAccepted(cwd: string, params: Params) {
         target: entry.targetText,
         placeholderTokens: placeholderTokens(entry.sourceText),
         unicode: inspectUnicode(entry.targetText),
+        ...pairsOf(entry.key),
     }))
     return { snapshot, locale: localeId, entries }
 }

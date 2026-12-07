@@ -440,6 +440,41 @@ test('accepted translations can be edited, and the edit stays accepted once comm
     )
 })
 
+test('review and accepted entries name the singular and plural pairs of their key', async () => {
+    const en = { a: '{count} mods', aSingle: 'One mod', aSingleSingle: 'Just one', z: 'Zed' }
+    const de = { a: '{count} Mods', aSingle: 'Ein Mod', aSingleSingle: 'Nur einer', z: 'Zett' }
+    await withRepo(en, de, async (cwd) => {
+        writeLocale(cwd, 'en', { ...en, a: '{count} mod packs' })
+        commit(cwd, 'change English')
+        const server = startServer(cwd)
+        const outer = { single: 'aSingle', plural: 'a' }
+        const inner = { single: 'aSingleSingle', plural: 'aSingle' }
+
+        const review = (await server.send('review.list', { locale: 'de' })).result
+        assert.deepEqual(
+            review.entries.map((entry: { key: string; pairs?: object }) => [
+                entry.key,
+                entry.pairs,
+            ]),
+            [['a', [outer]]]
+        )
+        const accepted = (await server.send('accepted.list', { locale: 'de' })).result
+        assert.deepEqual(
+            accepted.entries.map((entry: { key: string; pairs?: object }) => [
+                entry.key,
+                entry.pairs,
+            ]),
+            [
+                ['aSingle', [outer, inner]],
+                ['aSingleSingle', [inner]],
+                ['z', undefined],
+            ]
+        )
+        assert.equal('pairs' in accepted.entries[2], false)
+        await server.close()
+    })
+})
+
 test('an accepted edit that would return the key to Review is refused', async () => {
     await withRepo({ a: 'Hello' }, { a: 'Hallo' }, async (cwd) => {
         writeLocale(cwd, 'en', { a: 'Hello again' })
