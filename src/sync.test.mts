@@ -785,7 +785,7 @@ test('no-op summary reports zero operations and no changed files', () => {
     })
 })
 
-test('CLI rejects locale arguments with exit 2 and history failures with exit 1', () => {
+test('CLI rejects extra arguments and flags with exit 2 and history failures with exit 1', () => {
     const stdout = { write() {} }
     let error = ''
     const stderr = {
@@ -793,8 +793,11 @@ test('CLI rejects locale arguments with exit 2 and history failures with exit 1'
             error += value
         },
     }
-    assert.equal(runI18nSync(['de'], { stdout, stderr }), 2)
-    assert.match(error, /Usage: lexmit sync/)
+    assert.equal(runI18nSync(['de', 'it'], { stdout, stderr }), 2)
+    assert.match(error, /Usage: lexmit sync \[locale\]/)
+    error = ''
+    assert.equal(runI18nSync(['--staged'], { stdout, stderr }), 2)
+    assert.match(error, /Usage: lexmit sync \[locale\]/)
 
     withRepository((directory) => {
         commitLocales(directory, { en: { a: 'A' }, de: { a: 'X' } }, 'baseline')
@@ -810,6 +813,39 @@ test('CLI rejects locale arguments with exit 2 and history failures with exit 1'
             1
         )
         assert.match(error, /Full i18n history/)
+    })
+})
+
+test('CLI sync with a locale writes only that locale', () => {
+    withRepository((directory) => {
+        const baseline = commitLocales(
+            directory,
+            { en: { a: 'A' }, de: { a: 'X' }, it: { a: 'Y' } },
+            'baseline'
+        )
+        commitLocales(directory, { en: { a: 'A2', b: 'B' } }, 'change English')
+        let output = ''
+        let error = ''
+        const io = {
+            stdout: { write: (value: string) => (output += value) },
+            stderr: { write: (value: string) => (error += value) },
+        }
+        assert.equal(runI18nSync(['de'], syncOptions(directory, baseline, io)), 0, error)
+        assert.deepEqual(readLocale(directory, 'de'), { a: '? X', b: '! B' })
+        assert.deepEqual(readLocale(directory, 'it'), { a: 'Y' })
+        assert.match(output, /de: changed/)
+        assert.doesNotMatch(output, /it:/)
+
+        for (const [locale, message] of [
+            ['en', /English source/],
+            ['fr', /Locale 'fr' does not exist[\s\S]*lexmit create fr/],
+            ['Bad_Name', /Bad_Name/],
+        ] as const) {
+            error = ''
+            assert.equal(runI18nSync([locale], syncOptions(directory, baseline, io)), 1)
+            assert.match(error, message)
+        }
+        assert.deepEqual(readLocale(directory, 'it'), { a: 'Y' })
     })
 })
 

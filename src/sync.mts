@@ -1,5 +1,5 @@
 import { errorMessage, type CliIO } from './io.mts'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { lexmitConfig } from './config.mts'
 import {
@@ -30,7 +30,7 @@ import {
     type HistoryOptions,
 } from './history.mts'
 import { PENDING_PROVENANCE } from './history-events.mts'
-import { inspectLocales, type Inspection } from './inspection.mts'
+import { inspectLocales, SOURCE_LOCALE, validateLocaleId, type Inspection } from './inspection.mts'
 
 type SyncKind = (typeof SYNC_OPERATION)[keyof typeof SYNC_OPERATION]
 export type SyncOperation = { kind: SyncKind; locale: string; key: string }
@@ -294,11 +294,29 @@ export function applySyncWrites(
     return written
 }
 
+// lexmit sync <locale> reads and writes only English and the named locale, so a translator
+// can sync its review marker even when another locale has errors.
+function syncTarget(i18nDir: string, localeId: string) {
+    validateLocaleId(localeId)
+    if (localeId === SOURCE_LOCALE) {
+        throw new Error(`Locale '${SOURCE_LOCALE}' is the English source. Name a translation.`)
+    }
+    // On case-insensitive filesystems, existsSync can accept a locale file with the wrong case.
+    // Inspection skips that file, so scoped sync would report no changes.
+    if (!readdirSync(i18nDir).includes(`${localeId}.json`)) {
+        throw new Error(
+            `Locale '${localeId}' does not exist.\n\nCreate it with:\n  lexmit create ${localeId}`
+        )
+    }
+}
+
 export function synchronizeI18n(options: SyncOptions = {}): SyncResult {
     const cwd = options.cwd ?? lexmitConfig().root
     const localeDir = options.localeDir ?? lexmitConfig().localeDir
     const i18nDir = options.i18nDir ?? resolve(cwd, localeDir)
-    const inspection = inspectLocales(i18nDir)
+    const { localeId } = options
+    if (localeId !== undefined) syncTarget(i18nDir, localeId)
+    const inspection = inspectLocales(i18nDir, localeId)
     if (inspection.sourceErrors.length > 0) {
         throw new I18nSyncValidationError(inspection.sourceErrors)
     }
@@ -308,8 +326,9 @@ export function synchronizeI18n(options: SyncOptions = {}): SyncResult {
         baseline: options.baseline,
         localeDir,
         revision: options.revision,
+        localeId,
     })
-    const workingSnapshot = workingTreeSnapshot(cwd, localeDir)
+    const workingSnapshot = workingTreeSnapshot(cwd, localeDir, localeId)
     const workingHistory = analyzeRepairableProspective(committedHistory, workingSnapshot)
     assertHistoryDecisionEvidence(workingHistory)
     validateCurrentInput(inspection, workingHistory)
@@ -360,12 +379,12 @@ export function runI18nSync(
     args: string[],
     { stdout = process.stdout, stderr = process.stderr, ...options }: SyncOptions = {}
 ) {
-    if (args.length > 0) {
-        stderr.write('Usage: lexmit sync\n')
+    if (args.length > 1 || args[0]?.startsWith('-')) {
+        stderr.write('Usage: lexmit sync [locale]\n')
         return 2
     }
     try {
-        const result = synchronizeI18n(options)
+        const result = synchronizeI18n({ ...options, localeId: args[0] ?? options.localeId })
         stdout.write(`${formatSyncSummary(result)}\n`)
         return 0
     } catch (error) {

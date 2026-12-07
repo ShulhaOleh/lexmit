@@ -154,7 +154,7 @@ that no longer corresponds to a locale. Other files in `legend` are left alone.
 | `lexmit fill <locale>`        | Add, refresh or remove `! ` scaffolds for one locale    |
 | `lexmit translate <locale>`   | Translate a language interactively                      |
 | `lexmit review <locale>`      | Keep or edit translations that need review              |
-| `lexmit sync`                 | Reconcile markers and locale structure across languages |
+| `lexmit sync [locale]`        | Reconcile markers and structure of one or all languages |
 | `lexmit verify`               | Check translation data against Git history, for CI      |
 | `lexmit verify --staged`      | The same check for staged files, for a pre-commit hook  |
 | `lexmit presentation --check` | Check that the README table and images are current      |

@@ -590,7 +590,7 @@ function usageText() {
         'Prepare',
         '  lexmit fill <locale>        Fill an existing locale with marked English text',
         '  lexmit create <locale>      Create an IDE-ready locale with marked English text',
-        '  lexmit sync                 Reconcile locale workflow state',
+        '  lexmit sync [locale]        Reconcile locale workflow state',
         '',
         'Translate',
         '  lexmit translate <locale>   Continue an existing locale',
