@@ -25,6 +25,7 @@ import {
     I18nHistoryUnavailableError,
     summarizeHistory,
     canDeferPlaceholderMismatch,
+    snapshotFromBundles,
     workingTreeSnapshot,
 } from './history.mts'
 import {
@@ -342,6 +343,58 @@ export function planReviewAction(
     return { kind: 'write', bundle: replaceTargetLeaf(bundle, candidate.key, text) }
 }
 
+export type AcceptedEntry = ReturnType<typeof acceptedEntries>[number]
+export type AcceptedEditProblem = DraftProblem | { code: 'review-required' }
+
+// Translators can edit text accepted for the current English, including uncommitted saves.
+// Keys in Review are skipped here and need a Keep or Edit decision.
+export function acceptedEntries(history: HistoryAnalysis, localeId: string) {
+    const locale = summarizeHistory(history).locales.get(localeId)
+    if (!locale) throw new Error(`Authoritative history has no target locale '${localeId}'`)
+    const entries = []
+    for (const key of history.snapshot.source.keys()) {
+        const entry = locale.entries.get(key)
+        if (entry?.effectiveState !== EFFECTIVE_STATE.ACCEPTED) continue
+        entries.push({ key, sourceText: entry.sourceText!, targetText: entry.canonicalTarget })
+    }
+    return entries
+}
+
+// As with a blank Edit in review, skip the write if the draft is blank or matches the
+// stored text after NFC normalization. Otherwise use the same draft checks as a new translation.
+// The Accepted list includes working tree changes, but Git records acceptance against the
+// committed tree. Restoring the committed text can erase an uncommitted acceptance or reopen
+// a history gap. Replay the edited bundle against committed history and return review-required
+// unless the key stays Accepted. Replay records a changed unmarked value as an accepted edit.
+export function planAcceptedEdit(
+    review: Pick<Review, 'committedHistory' | 'inspection' | 'locale'>,
+    entry: AcceptedEntry,
+    text: string
+):
+    | { kind: 'skip' }
+    | { kind: 'invalid'; problems: AcceptedEditProblem[] }
+    | { kind: 'write'; bundle: LocaleBundle } {
+    if (text.trim().length === 0 || normalize(text) === normalize(entry.targetText)) {
+        return { kind: 'skip' }
+    }
+    const problems = draftProblems(entry.sourceText, text)
+    if (problems.length > 0) return { kind: 'invalid', problems }
+    const bundle = replaceTargetLeaf(review.locale.bundle as LocaleBundle, entry.key, text)
+    const planned = snapshotFromBundles(
+        'accepted-edit',
+        new Map<string, unknown>([
+            [SOURCE_LOCALE, review.inspection.sourceBundle],
+            [review.locale.id, bundle],
+        ])
+    )
+    const history = analyzeRepairableProspective(review.committedHistory, planned)
+    const state = summarizeHistory(history).locales.get(review.locale.id)?.entries.get(entry.key)
+    if (state?.effectiveState !== EFFECTIVE_STATE.ACCEPTED) {
+        return { kind: 'invalid', problems: [{ code: 'review-required' }] }
+    }
+    return { kind: 'write', bundle }
+}
+
 export function prepareI18nReview(
     options: HistoryOptions & { localeId: string; i18nDir?: string }
 ) {
@@ -378,6 +431,7 @@ export function prepareI18nReview(
 
     return {
         candidates: buildReviewCandidates(history, options.localeId, committedHistory.snapshot),
+        committedHistory,
         history,
         inspection,
         locale,

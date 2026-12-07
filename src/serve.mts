@@ -11,8 +11,10 @@ import { clearDerivedBaselines, I18nHistoryUnavailableError } from './history.mt
 import { errorMessage } from './io.mts'
 import { SOURCE_LOCALE, validateLocaleId } from './inspection.mts'
 import {
+    acceptedEntries,
     I18nReviewValidationError,
     keepAvailability,
+    planAcceptedEdit,
     planReviewAction,
     prepareI18nReview,
     REVIEW_ACTION,
@@ -363,6 +365,53 @@ function saveReview(cwd: string, params: Params) {
     return { kind: 'saved', keys: [stringParam(params, 'key')], snapshot: next }
 }
 
+function acceptedEntry(cwd: string, params: Params) {
+    const localeId = stringParam(params, 'locale')
+    const key = stringParam(params, 'key')
+    const text = stringParam(params, 'text')
+    const prepared = review(cwd, localeId)
+    const entry = acceptedEntries(prepared.history, localeId).find((item) => item.key === key)
+    if (!entry) {
+        throw new RequestError('entry-not-found', `Key '${key}' is not accepted in ${localeId}`)
+    }
+    const plan = planAcceptedEdit(prepared, entry, text)
+    return { localeId, prepared, plan }
+}
+
+function listAccepted(cwd: string, params: Params) {
+    const localeId = stringParam(params, 'locale')
+    const snapshot = snapshotOf(cwd, localeId)
+    const { history } = review(cwd, localeId)
+    const entries = acceptedEntries(history, localeId).map((entry, index) => ({
+        key: entry.key,
+        position: index + 1,
+        source: entry.sourceText,
+        target: entry.targetText,
+        placeholderTokens: placeholderTokens(entry.sourceText),
+        unicode: inspectUnicode(entry.targetText),
+    }))
+    return { snapshot, locale: localeId, entries }
+}
+
+function validateAccepted(cwd: string, params: Params) {
+    const { plan } = acceptedEntry(cwd, params)
+    return plan.kind === 'write' ? { kind: 'write' } : plan
+}
+
+function saveAccepted(cwd: string, params: Params) {
+    const localeId = stringParam(params, 'locale')
+    const snapshot = stringParam(params, 'snapshot')
+    checkedParts(cwd, localeId, snapshot)
+    const { prepared, plan } = plannedOrStale(cwd, localeId, snapshot, () =>
+        acceptedEntry(cwd, params)
+    )
+    if (plan.kind === 'skip') return { kind: 'skipped', snapshot }
+    if (plan.kind === 'invalid') return { ...plan, snapshot }
+    const parts = checkedParts(cwd, localeId, snapshot)
+    const next = writeChecked(cwd, localeId, parts, prepared.localePath, plan.bundle)
+    return { kind: 'saved', keys: [stringParam(params, 'key')], snapshot: next }
+}
+
 const METHODS: Record<string, (cwd: string, params: Params) => unknown> = {
     'translate.list': listTranslation,
     'translate.validate': (cwd, params) => planResult(planTranslationRequest(cwd, params).plan),
@@ -370,6 +419,9 @@ const METHODS: Record<string, (cwd: string, params: Params) => unknown> = {
     'review.list': listReview,
     'review.validate': validateReview,
     'review.save': saveReview,
+    'accepted.list': listAccepted,
+    'accepted.validate': validateAccepted,
+    'accepted.save': saveAccepted,
 }
 
 function parseRequest(line: string): Request {

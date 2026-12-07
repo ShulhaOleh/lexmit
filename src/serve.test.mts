@@ -308,6 +308,120 @@ test('lists give placeholder tokens with the braces English uses', async () => {
     )
 })
 
+test('accepted translations can be edited, and the edit stays accepted once committed', async () => {
+    await withRepo(
+        { a: 'Hello', b: 'Bye {name}' },
+        { a: 'Hallo', b: 'Tschüss {name}' },
+        async (cwd) => {
+            const server = startServer(cwd)
+            const listed = (await server.send('accepted.list', { locale: 'de' })).result
+            assert.deepEqual(listed.entries[1], {
+                key: 'b',
+                position: 2,
+                source: 'Bye {name}',
+                target: 'Tschüss {name}',
+                placeholderTokens: ['{name}'],
+                unicode: [],
+            })
+
+            const validate = async (key: string, text: string) =>
+                (await server.send('accepted.validate', { locale: 'de', key, text })).result
+            assert.deepEqual(await validate('a', 'Hallo'), { kind: 'skip' })
+            assert.deepEqual(await validate('a', '  '), { kind: 'skip' })
+            assert.deepEqual(await validate('a', 'Servus'), { kind: 'write' })
+            assert.deepEqual((await validate('a', '? Servus')).problems, [
+                { code: 'reserved-prefix' },
+            ])
+            assert.deepEqual((await validate('b', 'Tschüss {{name}}')).problems, [
+                { code: 'missing-placeholder', names: ['name'], tokens: ['{name}'] },
+                { code: 'unexpected-placeholder', names: ['name'], tokens: ['{{name}}'] },
+            ])
+
+            const saved = await server.send('accepted.save', {
+                locale: 'de',
+                snapshot: listed.snapshot,
+                key: 'a',
+                text: 'Servus',
+            })
+            assert.deepEqual(saved.result.kind, 'saved')
+            assert.deepEqual(JSON.parse(readLocale(cwd, 'de')), {
+                a: 'Servus',
+                b: 'Tschüss {name}',
+            })
+            const stale = await server.send('accepted.save', {
+                locale: 'de',
+                snapshot: listed.snapshot,
+                key: 'b',
+                text: 'Ciao {name}',
+            })
+            assert.equal(stale.error.code, 'snapshot-stale')
+
+            commit(cwd, 'edit accepted')
+            const check = spawnSync(process.execPath, [CLI, 'check', 'de'], {
+                cwd,
+                encoding: 'utf8',
+            })
+            assert.equal(check.status, 0, check.stderr)
+            assert.match(check.stdout, /2 accepted, 0 review/u)
+            const verify = spawnSync(process.execPath, [CLI, 'verify'], { cwd, encoding: 'utf8' })
+            assert.equal(verify.status, 0, verify.stderr)
+
+            writeLocale(cwd, 'en', { a: 'Hello there', b: 'Bye {name}' })
+            commit(cwd, 'change English')
+            const after = (await server.send('accepted.list', { locale: 'de' })).result
+            assert.deepEqual(
+                after.entries.map((entry: { key: string }) => entry.key),
+                ['b']
+            )
+            const moved = await server.send('accepted.save', {
+                locale: 'de',
+                snapshot: after.snapshot,
+                key: 'a',
+                text: 'Hallo da',
+            })
+            assert.equal(moved.error.code, 'entry-not-found')
+            await server.close()
+        }
+    )
+})
+
+test('an accepted edit that would return the key to Review is refused', async () => {
+    await withRepo({ a: 'Hello' }, { a: 'Hallo' }, async (cwd) => {
+        writeLocale(cwd, 'en', { a: 'Hello again' })
+        commit(cwd, 'change English')
+        const server = startServer(cwd)
+        const review = (await server.send('review.list', { locale: 'de' })).result
+        const edited = await server.send('review.save', {
+            locale: 'de',
+            snapshot: review.snapshot,
+            key: 'a',
+            action: 'edit',
+            text: 'Servus',
+        })
+        assert.equal(edited.result.kind, 'saved')
+        const listed = (await server.send('accepted.list', { locale: 'de' })).result
+        assert.deepEqual(
+            listed.entries.map((entry: { key: string }) => entry.key),
+            ['a']
+        )
+        const back = await server.send('accepted.save', {
+            locale: 'de',
+            snapshot: listed.snapshot,
+            key: 'a',
+            text: 'Hallo',
+        })
+        assert.deepEqual(back.result.problems, [{ code: 'review-required' }])
+        assert.deepEqual(JSON.parse(readLocale(cwd, 'de')), { a: 'Servus' })
+        const fixed = await server.send('accepted.validate', {
+            locale: 'de',
+            key: 'a',
+            text: 'Servus!',
+        })
+        assert.deepEqual(fixed.result, { kind: 'write' })
+        await server.close()
+    })
+})
+
 test('review refuses a Keep that leaves Git no change, accepts it once the marker is committed, and Skip writes nothing', async () => {
     await withRepo(
         { a: 'Hello', b: 'Bye {name}' },
