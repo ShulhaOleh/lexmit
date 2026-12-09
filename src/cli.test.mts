@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { formatMissingReport, inspectLocales, runCheckI18n, runI18nCli } from './translate.mts'
@@ -69,6 +71,39 @@ test('--version prints the package version and takes no arguments', () => {
             [extra.status, extra.stdout, extra.stderr],
             [2, '', 'Usage: lexmit --version\n']
         )
+    } finally {
+        rmSync(cwd, { recursive: true, force: true })
+    }
+})
+
+test('a closed output pipe ends the CLI quietly with status 141', async () => {
+    const cli = fileURLToPath(new URL('./cli.mts', import.meta.url))
+    const cwd = mkdtempSync(join(tmpdir(), 'lexmit-epipe-'))
+    try {
+        writeFileSync(
+            join(cwd, 'lexmit.config.json'),
+            JSON.stringify({ localeDir: 'locales', contributorsFile: 'contributors.json' })
+        )
+        mkdirSync(join(cwd, 'locales'))
+        const en = Object.fromEntries(
+            Array.from({ length: 3000 }, (_, index) => [`key${index}`, 'x'.repeat(300)])
+        )
+        writeFileSync(join(cwd, 'locales', 'en.json'), JSON.stringify(en))
+        writeFileSync(join(cwd, 'locales', 'de.json'), '{}')
+
+        const missing = spawn(process.execPath, [cli, 'missing', 'de'], { cwd })
+        let stderr = ''
+        missing.stderr.on('data', (chunk) => (stderr += chunk))
+        const [line] = await once(createInterface({ input: missing.stdout }), 'line')
+        missing.stdout.destroy()
+        const [status] = await once(missing, 'close')
+        assert.deepEqual([status, stderr], [141, ''])
+        assert.equal(line, 'Deutsch (de): 0/3000 translated, 0%')
+
+        const unknown = spawn(process.execPath, [cli, 'unknown-command'], { cwd })
+        unknown.stderr.destroy()
+        const [unknownStatus] = await once(unknown, 'close')
+        assert.equal(unknownStatus, 141)
     } finally {
         rmSync(cwd, { recursive: true, force: true })
     }

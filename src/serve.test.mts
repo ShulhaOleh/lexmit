@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import fs, {
     lstatSync,
     mkdirSync,
@@ -108,6 +109,19 @@ test('serve without --stdio prints its usage and exits 2', () => {
     assert.equal(result.status, 2)
     assert.equal(result.stdout, '')
     assert.equal(result.stderr, 'Usage: lexmit serve --stdio\n')
+})
+
+test('serve exits quietly with 141 when its reply pipe closes', { timeout: 30000 }, async () => {
+    await withRepo({ title: 'Mods' }, {}, async (cwd) => {
+        const child = spawn(process.execPath, [CLI, 'serve', '--stdio'], { cwd })
+        children.add(child)
+        let stderr = ''
+        child.stderr.on('data', (chunk) => (stderr += chunk))
+        child.stdout.destroy()
+        child.stdin.write(`${JSON.stringify({ v: 1, id: '1', method: 'info', params: {} })}\n`)
+        const [status] = await once(child, 'close')
+        assert.deepEqual([status, stderr], [141, ''])
+    })
 })
 
 test('review and translate report a broken locale file the same way', async () => {
