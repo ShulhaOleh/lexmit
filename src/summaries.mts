@@ -45,13 +45,17 @@ function assertSummaryInvariant(summary: TargetStatusSummary) {
     }
 }
 
-export function formatPresentationPercentage(translated: number, total: number) {
+export function presentationPercentage(translated: number, total: number) {
     assertCount('translated', translated)
     assertCount('total', total)
     if (total <= 0 || translated > total) {
         throw new Error(`Invalid presentation percentage inputs: ${translated}/${total}`)
     }
-    const percentage = Math.round((translated / total) * 1000) / 10
+    return Math.round((translated / total) * 1000) / 10
+}
+
+export function formatPresentationPercentage(translated: number, total: number) {
+    const percentage = presentationPercentage(translated, total)
     return Number.isInteger(percentage) ? `${percentage}%` : `${percentage.toFixed(1)}%`
 }
 

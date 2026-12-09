@@ -1,7 +1,7 @@
 import { errorMessage, withPrompt, type Ask, type CliIO, type CliOutput } from './io.mts'
 import type { LocaleIssue, LocaleInspection } from './current.mts'
 import type { Inspection } from './inspection.mts'
-import type { HistoryOptions, HistorySummary } from './history.mts'
+import type { BaselineReport, HistoryOptions, HistorySummary } from './history.mts'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseTargetValue, TARGET_VALUE_KIND, UNTRANSLATED_PREFIX } from './runtime.mts'
@@ -15,7 +15,7 @@ import {
     type TranslationUnit,
 } from './translation-work.mts'
 import { displayPath, writeLocaleAtomically } from './files.mts'
-import { buildStatusSummaries } from './summaries.mts'
+import { buildStatusSummaries, deriveTargetStatus, presentationPercentage } from './summaries.mts'
 import {
     createSemanticStyles,
     detectCliCapabilities,
@@ -167,17 +167,50 @@ function translationLocale(inspection: Inspection, localeId: string) {
     return locale
 }
 
+function isStatusCommand(args: string[]) {
+    return (
+        args[0] === '--status' && (args.length === 1 || (args.length === 2 && args[1] === '--json'))
+    )
+}
+
 export function runI18nStatus({
     i18nDir = lexmitConfig().i18nDir,
     stdout = process.stdout,
     stderr = process.stderr,
     env = process.env,
     baselineLine,
-}: CliOptions & { baselineLine?: string } = {}) {
+    json = false,
+    statusBaseline = null,
+}: CliOptions & {
+    baselineLine?: string
+    json?: boolean
+    statusBaseline?: BaselineReport | null
+} = {}) {
     let inspection
     try {
         inspection = inspectLocales(i18nDir)
         const summaries = buildStatusSummaries(inspection)
+        if (json) {
+            const report = {
+                baseline: statusBaseline,
+                source: summaries.source.locale,
+                total: summaries.source.total,
+                locales: summaries.targets.map((summary) => {
+                    const status = deriveTargetStatus(summary)
+                    return {
+                        locale: status.locale,
+                        accepted: status.accepted,
+                        review: status.pending,
+                        missing: status.missing,
+                        reviewUsingEnglishFallback: status.usesEnglishFallback,
+                        coverage: presentationPercentage(status.translated, status.total),
+                        acceptedCoverage: presentationPercentage(status.accepted, status.total),
+                    }
+                }),
+            }
+            stdout.write(`${JSON.stringify(report, null, 4)}\n`)
+            return 0
+        }
         if (baselineLine) stdout.write(`${baselineLine}\n`)
         renderStatus({
             summaries,
@@ -584,7 +617,7 @@ function usageText() {
         'Inspect',
         '  lexmit help                 Show this workflow guide',
         '  lexmit --version            Print the installed lexmit version',
-        '  lexmit status               Show stored marker coverage for all languages',
+        '  lexmit status [--json]      Show stored marker coverage for all languages',
         '  lexmit check [locale]       Validate the source or one locale',
         '  lexmit missing <locale>     List missing keys with English source text',
         '',
@@ -719,7 +752,7 @@ export function runCheckI18n(
 
     const supported =
         args.length === 0 ||
-        (args.length === 1 && args[0] === '--status') ||
+        isStatusCommand(args) ||
         (args.length === 2 && ['--missing', '--locale'].includes(args[0]!))
     if (!supported) {
         stderr.write(`${usage}\n`)
@@ -729,7 +762,9 @@ export function runCheckI18n(
     // Help and usage errors must work without a config file.
     const i18nDir = options.i18nDir ?? lexmitConfig().i18nDir
 
-    if (args[0] === '--status') return runI18nStatus({ i18nDir, stdout, stderr, env })
+    if (isStatusCommand(args)) {
+        return runI18nStatus({ i18nDir, stdout, stderr, env, json: args[1] === '--json' })
+    }
 
     let inspection
     try {
@@ -1087,9 +1122,13 @@ export async function runI18nCli(args: string[], options: CliOptions = {}) {
     if (args.length === 0) return runI18nValidation(options)
     // Status reads only the stored markers, but it names the baseline the history commands
     // start from. A locale folder given without its config is reported as plain files.
-    if (args.length === 1 && args[0] === '--status' && options.i18nDir === undefined) {
-        const { describeHistoryBaseline } = await import('./history.mts')
+    if (isStatusCommand(args) && options.i18nDir === undefined) {
+        const { describeHistoryBaseline, reportHistoryBaseline } = await import('./history.mts')
         const { root, i18nDir } = lexmitConfig()
+        if (args[1] === '--json') {
+            const statusBaseline = reportHistoryBaseline({ cwd: root })
+            return runI18nStatus({ ...options, i18nDir, json: true, statusBaseline })
+        }
         return runI18nStatus({
             ...options,
             i18nDir,

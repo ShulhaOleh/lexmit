@@ -5,6 +5,10 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 ## Unreleased
 
+### Added
+
+- Added lexmit status --json for translation coverage figures.
+
 ## 0.4.0
 
 ### Added

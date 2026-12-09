@@ -531,14 +531,23 @@ export function formatHistoryBaseline(commit: string, origin: BaselineOrigin | u
     return `Baseline ${commit.slice(0, 7)} (${source})`
 }
 
+export type BaselineReport = ResolvedBaseline | { error: string }
+
 // Commands that work without history still name the baseline, or say why it is unknown.
-export function describeHistoryBaseline(options: Parameters<typeof resolveHistoryBaseline>[0]) {
+export function reportHistoryBaseline(
+    options: Parameters<typeof resolveHistoryBaseline>[0]
+): BaselineReport {
     try {
-        const { commit, origin } = resolveHistoryBaseline(options)
-        return formatHistoryBaseline(commit, origin)!
+        return resolveHistoryBaseline(options)
     } catch (error) {
-        return `Baseline unavailable: ${errorMessage(error).split('\n')[0]}`
+        return { error: errorMessage(error).split('\n')[0]! }
     }
+}
+
+export function describeHistoryBaseline(options: Parameters<typeof resolveHistoryBaseline>[0]) {
+    const baseline = reportHistoryBaseline(options)
+    if ('error' in baseline) return `Baseline unavailable: ${baseline.error}`
+    return formatHistoryBaseline(baseline.commit, baseline.origin)!
 }
 
 function resolveOptionBaseline(

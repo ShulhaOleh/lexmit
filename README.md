@@ -148,7 +148,7 @@ that no longer corresponds to a locale. Other files in `legend` are left alone.
 | `lexmit init`                 | Set up lexmit in a repository                           |
 | `lexmit help`                 | Show the translator workflow                            |
 | `lexmit --version`            | Print the installed lexmit version                      |
-| `lexmit status`               | Coverage for every language, from the stored markers    |
+| `lexmit status [--json]`      | Coverage for every language, from the stored markers    |
 | `lexmit check [locale]`       | Validate all locales, or English and the named locale   |
 | `lexmit missing <locale>`     | List missing keys with their English text               |
 | `lexmit create <locale>`      | Start a new language filled with marked English         |
@@ -176,6 +176,28 @@ COLUMNS=120 lexmit status
 
 `NO_COLOR`, `NODE_DISABLE_COLORS` (unless `0`), `CI` (unless empty or `0`) and `TERM=dumb`
 each switch to plain output, even in a terminal.
+
+For scripts and integrations, use `lexmit status --json`:
+
+```sh
+lexmit status --json > translation-status.json
+```
+
+The command writes one JSON object to stdout without terminal colors or a separate baseline line. It
+includes `baseline`, `source` (the English locale ID), `total` (the English key count) and `locales`
+(target locale summaries in locale-ID order). `baseline` contains `{ commit, origin }`, or
+`{ error }` if lexmit cannot resolve the baseline. If `historyBaseline` supplies the commit,
+`origin` is `config` and lexmit reports the commit as written without checking it against Git.
+Otherwise, a resolved baseline has origin `derived` and uses the commit that added the config. Each
+target summary contains `locale`, `accepted`, `review`, `missing`, `reviewUsingEnglishFallback`,
+`coverage` and `acceptedCoverage`. As in terminal output, both coverage fields are numeric
+percentages rounded to one decimal place. Either can round to 100 before a locale is complete. A
+locale is complete when `accepted` equals `total`. Coverage counts accepted and review entries,
+including review entries that fall back to English. Accepted coverage counts only unmarked
+translations. Like plain `status`, the command reports stored markers without reconstructing their
+effective state from Git history. If locale data is invalid, lexmit writes a diagnostic to stderr,
+exits with a nonzero code and emits no JSON. lexmit still reports coverage if the baseline is
+missing.
 
 ## In your app
 
