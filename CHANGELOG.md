@@ -5,6 +5,8 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 ## Unreleased
 
+## 0.5.0
+
 ### Changed
 
 - Renamed the package to @lexmit/lexmit. Versions up to 0.4.0 stay on npm as @shulha/lexmit.

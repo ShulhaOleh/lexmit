@@ -1,6 +1,6 @@
 {
     "name": "@lexmit/lexmit",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Translation status for JSON locale files, reconstructed from Git history",
     "keywords": [
         "i18n",
