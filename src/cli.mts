@@ -51,6 +51,14 @@ const COMMANDS: Record<string, Command> = {
     },
 }
 
+for (const stream of [process.stdout, process.stderr]) {
+    stream.on('error', (error) => {
+        // 141 is 128 + SIGPIPE, the exit status Git and coreutils use for a broken pipe.
+        if (error.code === 'EPIPE') process.exit(141)
+        throw error
+    })
+}
+
 const [name = 'help', ...args] = process.argv.slice(2)
 const command = COMMANDS[name]
 if (!command) {
