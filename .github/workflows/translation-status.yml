@@ -8,7 +8,7 @@ on:
     workflow_call:
         inputs:
             package-json:
-                description: The package.json that pins @shulha/lexmit, relative to the repository root.
+                description: The package.json that pins @lexmit/lexmit, relative to the repository root.
                 default: package.json
                 type: string
             branch:
@@ -49,19 +49,19 @@ jobs:
               run: |
                   set -euo pipefail
                   if [ ! -f "$PACKAGE_JSON" ]; then
-                    echo "::error::$PACKAGE_JSON does not exist. Pass the package.json that pins @shulha/lexmit as package-json."
+                    echo "::error::$PACKAGE_JSON does not exist. Pass the package.json that pins @lexmit/lexmit as package-json."
                     exit 1
                   fi
                   VERSION=$(node -e '
                     const pkg = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
-                    const version = pkg.dependencies?.["@shulha/lexmit"] ?? pkg.devDependencies?.["@shulha/lexmit"]
+                    const version = pkg.dependencies?.["@lexmit/lexmit"] ?? pkg.devDependencies?.["@lexmit/lexmit"]
                     if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) {
-                      console.error(`::error::${process.argv[1]} must pin @shulha/lexmit to an exact version, found ${version ?? "no @shulha/lexmit dependency"}`)
+                      console.error(`::error::${process.argv[1]} must pin @lexmit/lexmit to an exact version, found ${version ?? "no @lexmit/lexmit dependency"}`)
                       process.exit(1)
                     }
                     console.log(version)
                   ' "$PACKAGE_JSON")
-                  npm install --global "@shulha/lexmit@$VERSION"
+                  npm install --global "@lexmit/lexmit@$VERSION"
 
             - name: Synchronize, regenerate, verify and publish
               env:

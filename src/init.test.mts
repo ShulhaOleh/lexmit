@@ -17,7 +17,7 @@ import { parseInitArgs, runInit } from './init.mts'
 import { checkStagedI18n } from './verify.mts'
 
 const VERSION = '0.3.0'
-const PINNED = JSON.stringify({ devDependencies: { '@shulha/lexmit': VERSION } }, null, 4) + '\n'
+const PINNED = JSON.stringify({ devDependencies: { '@lexmit/lexmit': VERSION } }, null, 4) + '\n'
 const README = '# App\n\nSome text.\n'
 
 function git(cwd: string, args: string[]) {
@@ -288,7 +288,7 @@ test('--github writes the caller workflow, and refuses a second status workflow'
         {
             ...BASIC,
             '.github/workflows/i18n.yml':
-                'jobs:\n    s:\n        uses: ShulhaOleh/lexmit/.github/workflows/translation-status.yml@v0.2.0\n',
+                'jobs:\n    s:\n        uses: lexmit/lexmit/.github/workflows/translation-status.yml@v0.2.0\n',
         },
         async (cwd) => {
             const result = await init(cwd, ['--no-prompt', '--github', 'main'])
@@ -298,18 +298,34 @@ test('--github writes the caller workflow, and refuses a second status workflow'
     )
 })
 
+test('a package.json that still lists @shulha/lexmit is told about the new name', async () => {
+    await withRepo(
+        {
+            ...BASIC,
+            'package.json': json({ devDependencies: { '@shulha/lexmit': '0.4.0' } }),
+            'bun.lock': '{}\n',
+        },
+        async (cwd) => {
+            const result = await init(cwd, ['--no-prompt'])
+            assert.equal(result.status, 0, result.stderr)
+            assert.match(result.stdout, /lists @shulha\/lexmit, which is now @lexmit\/lexmit/u)
+            assert.match(result.stdout, /bun add --dev --exact @lexmit\/lexmit@0\.3\.0/u)
+        }
+    )
+})
+
 test('a missing or ranged pin becomes a to-do with the right install command', async () => {
     await withRepo(
         {
             ...BASIC,
-            'package.json': json({ devDependencies: { '@shulha/lexmit': '^0.2.0' } }),
+            'package.json': json({ devDependencies: { '@lexmit/lexmit': '^0.2.0' } }),
             'bun.lock': '{}\n',
         },
         async (cwd) => {
             const result = await init(cwd, ['--no-prompt'])
             assert.equal(result.status, 0, result.stderr)
             assert.match(result.stdout, /"\^0\.2\.0"/u)
-            assert.match(result.stdout, /bun add --dev --exact @shulha\/lexmit@0\.3\.0/u)
+            assert.match(result.stdout, /bun add --dev --exact @lexmit\/lexmit@0\.3\.0/u)
         }
     )
     const { 'package.json': _, ...noManifest } = BASIC

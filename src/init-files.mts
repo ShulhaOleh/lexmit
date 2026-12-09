@@ -12,7 +12,9 @@ export type InitConfig = {
 
 const START_MARKER = '<!-- TRANSLATION_STATUS_START -->'
 const END_MARKER = '<!-- TRANSLATION_STATUS_END -->'
-const PACKAGE = '@shulha/lexmit'
+const PACKAGE = '@lexmit/lexmit'
+// Versions up to 0.4.0 were published under this name.
+const PREVIOUS_PACKAGE = '@shulha/lexmit'
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/u
 
 export function renderConfigFile(config: InitConfig): string {
@@ -86,6 +88,14 @@ const LOCKFILES: Record<PackageManager, readonly string[]> = {
     yarn: ['yarn.lock'],
 }
 
+// True when the manifest still lists lexmit under the name it had before 0.5.0.
+export function listsPreviousPackage(manifest: unknown): boolean {
+    const pkg = asRecord(manifest)
+    return (['dependencies', 'devDependencies'] as const).some(
+        (field) => asRecord(pkg?.[field])?.[PREVIOUS_PACKAGE] !== undefined
+    )
+}
+
 export function detectPackageManager(
     manifest: unknown,
     files: ReadonlySet<string>
@@ -154,13 +164,13 @@ export function renderCallerWorkflow(options: {
         'jobs:',
         '    verify:',
         "        if: github.event_name == 'pull_request'",
-        `        uses: ShulhaOleh/lexmit/.github/workflows/verify.yml@v${version}`,
+        `        uses: lexmit/lexmit/.github/workflows/verify.yml@v${version}`,
         '        permissions:',
         '            contents: read',
         ...(packageInputs.length ? ['        with:', ...packageInputs] : []),
         '    status:',
         "        if: github.event_name != 'pull_request'",
-        `        uses: ShulhaOleh/lexmit/.github/workflows/translation-status.yml@v${version}`,
+        `        uses: lexmit/lexmit/.github/workflows/translation-status.yml@v${version}`,
         '        permissions:',
         '            contents: write',
         ...(statusInputs.length ? ['        with:', ...statusInputs] : []),

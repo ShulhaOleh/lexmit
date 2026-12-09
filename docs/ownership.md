@@ -163,7 +163,7 @@ to three attempts and uses normal pushes throughout.
 
 ## Runtime is unaffected
 
-`resolveTargetValue`, exported from `@shulha/lexmit/runtime`, is the whole runtime rule:
+`resolveTargetValue`, exported from `@lexmit/lexmit/runtime`, is the whole runtime rule:
 
 - absent or `! ` target: render current English
 - Accepted or `? ` target whose placeholders match English: render the target, without the marker

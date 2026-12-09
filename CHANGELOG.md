@@ -5,6 +5,10 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 ## Unreleased
 
+### Changed
+
+- Renamed the package to @lexmit/lexmit. Versions up to 0.4.0 stay on npm as @shulha/lexmit.
+
 ### Added
 
 - Added lexmit status --json for translation coverage figures.
@@ -12,6 +16,10 @@ GitHub Release notes, so entries are written for someone upgrading.
 ### Fixed
 
 - Fixed a crash when the reader closes the output pipe early.
+
+### Contributors
+
+Thank you to everyone who contributed to this release: [@ShevRuslan1](https://github.com/ShevRuslan1), [@ShulhaOleh](https://github.com/ShulhaOleh)
 
 ## 0.4.0
 

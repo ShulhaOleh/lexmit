@@ -1,5 +1,5 @@
 {
-    "name": "@shulha/lexmit",
+    "name": "@lexmit/lexmit",
     "version": "0.4.0",
     "description": "Translation status for JSON locale files, reconstructed from Git history",
     "keywords": [
@@ -22,7 +22,7 @@
     "author": "Oleh Shulha",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/ShulhaOleh/lexmit.git"
+        "url": "git+https://github.com/lexmit/lexmit.git"
     },
     "type": "module",
     "packageManager": "bun@1.4.5",
