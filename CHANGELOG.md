@@ -9,6 +9,10 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 - Added lexmit status --json for translation coverage figures.
 
+### Fixed
+
+- Fixed a crash when the reader closes the output pipe early.
+
 ## 0.4.0
 
 ### Added
