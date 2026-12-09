@@ -85,8 +85,8 @@ test('the bot installs the exact lexmit version the caller pins in its package.j
     assert.match(workflow, /package-json:\n\s+description: [^\n]+\n\s+default: package\.json\n/u)
     assert.doesNotMatch(workflow, /lexmit-version/u)
     assert.match(workflow, /PACKAGE_JSON: \$\{\{ inputs\.package-json \}\}/u)
-    assert.match(workflow, /must pin @shulha\/lexmit to an exact version/u)
-    assert.match(workflow, /npm install --global "@shulha\/lexmit@\$VERSION"/u)
+    assert.match(workflow, /must pin @lexmit\/lexmit to an exact version/u)
+    assert.match(workflow, /npm install --global "@lexmit\/lexmit@\$VERSION"/u)
 })
 
 test('caller inputs reach the shell only through environment variables', () => {

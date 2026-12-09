@@ -124,7 +124,7 @@ jobs:
                   npm install --no-audit --no-fund "$TARBALL"
                   npx --no-install lexmit help > /dev/null
                   node --input-type=module -e "
-                    import { parseSourceValue, parseTargetValue, resolveTargetValue } from '@shulha/lexmit/runtime'
+                    import { parseSourceValue, parseTargetValue, resolveTargetValue } from '@lexmit/lexmit/runtime'
                     if (resolveTargetValue(parseSourceValue('Play'), parseTargetValue('! Play')) !== 'Play') process.exit(1)
                   "
 

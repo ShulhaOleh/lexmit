@@ -15,6 +15,7 @@ import {
     detectPackageManager,
     installCommand,
     lineEndingRules,
+    listsPreviousPackage,
     pinnedVersion,
     renderCallerWorkflow,
     renderConfigFile,
@@ -27,7 +28,7 @@ const DEFAULT_ASSET_DIR = 'assets/i18n/status'
 const DEFAULT_CONTRIBUTORS = 'translation-contributors.generated.json'
 const DEFAULT_PACKAGE_JSON = 'package.json'
 const WORKFLOW_PATH = '.github/workflows/translations.yml'
-const STATUS_WORKFLOW = 'ShulhaOleh/lexmit/.github/workflows/translation-status.yml'
+const STATUS_WORKFLOW = 'lexmit/lexmit/.github/workflows/translation-status.yml'
 const LOCKFILES = [
     'bun.lock',
     'bun.lockb',
@@ -393,7 +394,7 @@ async function pickPackageJson(
         const picked = await context.choose('Which package.json pins lexmit?', pinning)
         if (picked === undefined) {
             throw new ChoiceNeeded(
-                `Several package.json files list @shulha/lexmit: ${pinning.join(', ')}. Pass --package-json.`
+                `Several package.json files list @lexmit/lexmit: ${pinning.join(', ')}. Pass --package-json.`
             )
         }
         return picked
@@ -426,7 +427,9 @@ function packageTodos(root: string, manifestPath: string | undefined, version: s
     if (pin.kind === 'exact' && pin.version === version) return []
     const reason =
         pin.kind === 'missing'
-            ? `${manifestPath} does not list @shulha/lexmit`
+            ? listsPreviousPackage(manifest)
+                ? `${manifestPath} lists @shulha/lexmit, which is now @lexmit/lexmit. Remove @shulha/lexmit first`
+                : `${manifestPath} does not list @lexmit/lexmit`
             : pin.kind === 'range'
               ? `${manifestPath} has "${pin.spec}", and the workflows need an exact version`
               : `${manifestPath} pins ${pin.version}, and this is lexmit ${version}`

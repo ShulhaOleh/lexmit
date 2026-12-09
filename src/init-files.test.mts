@@ -14,7 +14,7 @@ import {
 const START = '<!-- TRANSLATION_STATUS_START -->'
 const END = '<!-- TRANSLATION_STATUS_END -->'
 const SECTION = `## Translations\n\n${START}\n${END}\n`
-const PACKAGE = '@shulha/lexmit'
+const PACKAGE = '@lexmit/lexmit'
 const minimalConfig = { contributorsFile: 'contributors.json', localeDir: 'locales' }
 
 test('renders config keys in order with four spaces and a final newline', () => {
@@ -179,10 +179,10 @@ test('detects lockfiles, collapsing multiple names for the same manager', () => 
 
 test('renders the exact dev dependency install command for each manager', () => {
     const cases: [PackageManager, string][] = [
-        ['npm', 'npm install --save-dev --save-exact @shulha/lexmit@0.3.0'],
-        ['bun', 'bun add --dev --exact @shulha/lexmit@0.3.0'],
-        ['pnpm', 'pnpm add --save-dev --save-exact @shulha/lexmit@0.3.0'],
-        ['yarn', 'yarn add --dev --exact @shulha/lexmit@0.3.0'],
+        ['npm', 'npm install --save-dev --save-exact @lexmit/lexmit@0.3.0'],
+        ['bun', 'bun add --dev --exact @lexmit/lexmit@0.3.0'],
+        ['pnpm', 'pnpm add --save-dev --save-exact @lexmit/lexmit@0.3.0'],
+        ['yarn', 'yarn add --dev --exact @lexmit/lexmit@0.3.0'],
     ]
     for (const [manager, command] of cases) assert.equal(installCommand(manager, '0.3.0'), command)
 })
@@ -214,12 +214,12 @@ on:
 jobs:
     verify:
         if: github.event_name == 'pull_request'
-        uses: ShulhaOleh/lexmit/.github/workflows/verify.yml@v0.3.0
+        uses: lexmit/lexmit/.github/workflows/verify.yml@v0.3.0
         permissions:
             contents: read
     status:
         if: github.event_name != 'pull_request'
-        uses: ShulhaOleh/lexmit/.github/workflows/translation-status.yml@v0.3.0
+        uses: lexmit/lexmit/.github/workflows/translation-status.yml@v0.3.0
         permissions:
             contents: write
 `

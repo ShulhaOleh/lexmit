@@ -52,8 +52,11 @@ it commits.
 ## Install
 
 ```sh
-npm install --save-dev --save-exact @shulha/lexmit
+npm install --save-dev --save-exact @lexmit/lexmit
 ```
+
+Versions up to 0.4.0 were published as `@shulha/lexmit` from `ShulhaOleh/lexmit`. They stay
+on npm, and the [changelog](CHANGELOG.md) says how to move to `@lexmit/lexmit`.
 
 The command it installs is `lexmit`. Run it with `npx lexmit`, or as `lexmit` inside package.json
 scripts.
@@ -206,7 +209,7 @@ helper renders a `? ` translation without the marker if its placeholders match E
 back to English for missing values, `! ` scaffolds or placeholder mismatches.
 
 ```ts
-import { parseSourceValue, parseTargetValue, resolveTargetValue } from '@shulha/lexmit/runtime'
+import { parseSourceValue, parseTargetValue, resolveTargetValue } from '@lexmit/lexmit/runtime'
 
 const text = resolveTargetValue(parseSourceValue(englishText), parseTargetValue(translatedText))
 ```
@@ -216,7 +219,7 @@ const text = resolveTargetValue(parseSourceValue(englishText), parseTargetValue(
 Use the same entry point for the labels in a language picker:
 
 ```ts
-import { localeEnglishName, localeNativeName } from '@shulha/lexmit/runtime'
+import { localeEnglishName, localeNativeName } from '@lexmit/lexmit/runtime'
 
 localeNativeName('zh-CN') // '简体中文'
 localeEnglishName('zh-CN') // 'Simplified Chinese'
@@ -248,7 +251,7 @@ changes from it.
 
 `lexmit init --github <branch>` sets this up together with the pull request check, calling the
 reusable workflow at the tag of your lexmit version. The workflow installs the exact
-`@shulha/lexmit` version pinned in `dependencies` or `devDependencies` in your `package.json`.
+`@lexmit/lexmit` version pinned in `dependencies` or `devDependencies` in your `package.json`.
 
 If your branch rules stop the workflow token from pushing, you can pass a write-enabled deploy
 key as the `push-key` secret if your branch rules allow that key to push.
