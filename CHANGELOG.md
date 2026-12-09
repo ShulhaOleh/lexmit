@@ -7,10 +7,7 @@ GitHub Release notes, so entries are written for someone upgrading.
 
 ### Changed
 
-- lexmit is now published as @lexmit/lexmit from lexmit/lexmit. Versions up to 0.4.0 stay on
-  npm as @shulha/lexmit. To upgrade, replace the dependency with an exact @lexmit/lexmit pin,
-  import from @lexmit/lexmit/runtime, and call the workflows as lexmit/lexmit/...@v0.5.0.
-- lexmit init names @lexmit/lexmit and says when a package.json still lists @shulha/lexmit.
+- Renamed the package to @lexmit/lexmit. Versions up to 0.4.0 stay on npm as @shulha/lexmit.
 
 ### Added
 
